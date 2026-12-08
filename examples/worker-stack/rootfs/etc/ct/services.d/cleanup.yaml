@@ -1,4 +1,4 @@
-# Every 5 minutes ($TZ): keep the last hour of jobs. `ct-init ctl start cleanup` runs it now.
+# Every 5 minutes ($TZ): keep the last hour of jobs. `ct ctl start cleanup` runs it now.
 type: cron
 schedule: "*/5 * * * *"
 user: app

@@ -1,4 +1,4 @@
-package ctinit
+package ct
 
 import (
 	"flag"
@@ -35,13 +35,13 @@ func check(args []string) int {
 		err = supervisor.CheckHooks(cfg.Dir)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "ct-init check: %v\n", err)
+		fmt.Fprintf(os.Stderr, "ct check: %v\n", err)
 		return 1
 	}
 	bad := 0
 	for _, s := range cfg.Services {
 		if err := supervisor.CheckService(s); err != nil {
-			fmt.Fprintf(os.Stderr, "ct-init check: service %q: %v\n", s.Name, err)
+			fmt.Fprintf(os.Stderr, "ct check: service %q: %v\n", s.Name, err)
 			bad++
 		}
 	}
@@ -56,7 +56,7 @@ func wait(args []string) int {
 	fs := flag.NewFlagSet("wait", flag.ContinueOnError)
 	timeout := fs.Duration("t", 30*time.Second, "give up after this long")
 	if fs.Parse(args) != nil || fs.NArg() == 0 {
-		fmt.Fprintln(os.Stderr, "usage: ct-init wait [-t 30s] tcp:host:port | http://... | file:/path ...")
+		fmt.Fprintln(os.Stderr, "usage: ct wait [-t 30s] tcp:host:port | http://... | file:/path ...")
 		return 2
 	}
 	var probes []*config.Probe
@@ -66,7 +66,7 @@ func wait(args []string) int {
 			err = supervisor.CheckURL(p.HTTP)
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "ct-init wait: %v\n", err)
+			fmt.Fprintf(os.Stderr, "ct wait: %v\n", err)
 			return 2
 		}
 		probes = append(probes, p)
@@ -75,7 +75,7 @@ func wait(args []string) int {
 	for i, p := range probes {
 		for !supervisor.Check(p) {
 			if time.Now().After(deadline) {
-				fmt.Fprintf(os.Stderr, "ct-init wait: timed out after %v waiting for %s\n", *timeout, fs.Arg(i))
+				fmt.Fprintf(os.Stderr, "ct wait: timed out after %v waiting for %s\n", *timeout, fs.Arg(i))
 				return 1
 			}
 			time.Sleep(250 * time.Millisecond)
@@ -86,7 +86,7 @@ func wait(args []string) int {
 
 func template(args []string) int {
 	if len(args) > 2 {
-		fmt.Fprintln(os.Stderr, "usage: ct-init tmpl [IN [OUT]]")
+		fmt.Fprintln(os.Stderr, "usage: ct tmpl [IN [OUT]]")
 		return 2
 	}
 	in, out := "-", "-"
@@ -104,12 +104,12 @@ func template(args []string) int {
 		src, err = os.ReadFile(in)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "ct-init tmpl: %v\n", err)
+		fmt.Fprintf(os.Stderr, "ct tmpl: %v\n", err)
 		return 1
 	}
 	res, err := tmpl.Expand(string(src), os.LookupEnv)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "ct-init tmpl: %s: %v\n", in, err)
+		fmt.Fprintf(os.Stderr, "ct tmpl: %s: %v\n", in, err)
 		return 1
 	}
 	if out == "-" {
@@ -118,7 +118,7 @@ func template(args []string) int {
 		err = os.WriteFile(out, []byte(res), 0o644)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "ct-init tmpl: %v\n", err)
+		fmt.Fprintf(os.Stderr, "ct tmpl: %v\n", err)
 		return 1
 	}
 	return 0
@@ -131,15 +131,15 @@ func runAs(args []string) int {
 		args = append(args[:1:1], args[2:]...)
 	}
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: ct-init run <service> [--] cmd args")
+		fmt.Fprintln(os.Stderr, "usage: ct run <service> [--] cmd args")
 		return 2
 	}
 	name, cmd := args[0], args[1:]
 	fail := func(code int, err error) int {
-		fmt.Fprintf(os.Stderr, "ct-init run: %v\n", err)
+		fmt.Fprintf(os.Stderr, "ct run: %v\n", err)
 		return code
 	}
-	// docker exec starts from the image env, so apply what ct-init applied at boot.
+	// docker exec starts from the image env, so apply what ct applied at boot.
 	if err := supervisor.LoadFileEnv(); err != nil {
 		return fail(1, err)
 	}
@@ -178,7 +178,7 @@ func runAs(args []string) int {
 func setpriv(args []string) int {
 	fs := flag.NewFlagSet("setpriv", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: ct-init setpriv [--user U[:G]] [--caps CAP,...] [--no-new-privs] [--rlimit NAME=SOFT[:HARD]]... -- cmd args")
+		fmt.Fprintln(os.Stderr, "usage: ct setpriv [--user U[:G]] [--caps CAP,...] [--no-new-privs] [--rlimit NAME=SOFT[:HARD]]... -- cmd args")
 		fs.PrintDefaults()
 	}
 	var spec priv.Spec
@@ -215,10 +215,10 @@ func setpriv(args []string) int {
 	}
 	path, err := exec.LookPath(cmd[0])
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "ct-init setpriv: %v\n", err)
+		fmt.Fprintf(os.Stderr, "ct setpriv: %v\n", err)
 		return 127
 	}
 	err = priv.Exec(spec, path, cmd, os.Environ())
-	fmt.Fprintf(os.Stderr, "ct-init setpriv: %v\n", err)
+	fmt.Fprintf(os.Stderr, "ct setpriv: %v\n", err)
 	return 126
 }

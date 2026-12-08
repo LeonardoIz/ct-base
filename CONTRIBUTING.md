@@ -4,8 +4,8 @@
 
 | Path | Contents |
 | --- | --- |
-| `cmd/ct-init` | the binary's `main`, and end-to-end tests that run the real binary |
-| `ctinit` | public package: entry point, subcommands, module registration API |
+| `cmd/ct` | the binary's `main`, and end-to-end tests that run the real binary |
+| `ct` | public package: entry point, subcommands, module registration API |
 | `internal/supervisor` | PID 1, service lifecycle, probes, control socket, hooks, reload |
 | `internal/config` | YAML loading, defaults and validation |
 | `internal/priv` | privilege dropping (user, capabilities, `no_new_privs`, rlimits) |
@@ -24,22 +24,22 @@ Requirements: Go (see `go.mod`), Docker with buildx for image tests.
 make test                  # go vet + unit and binary tests with the race detector
 make e2e VARIANT=alpine    # build the e2e image for one variant and run test/e2e/run.sh
 make e2e-all               # the same for scratch, distroless, alpine and debian
-make build                 # static ct-init in dist/
+make build                 # static ct in dist/
 ```
 
-- `cmd/ct-init` tests build the real binary and run it as a subreaper with `/bin/sh` workloads.
+- `cmd/ct` tests build the real binary and run it as a subreaper with `/bin/sh` workloads.
 - `test/e2e/run.sh` runs a base image as a real container (PID 1, root, `PUID`/`PGID`, capabilities, secrets,
   rootless mode). It only needs `docker`.
 - arm64 runs in CI under QEMU.
 
 ## Guidelines
 
-- **Binary size matters.** Every image carries ct-init. Avoid `net/http`, `encoding/json`, `crypto/*` and
+- **Binary size matters.** Every image carries ct. Avoid `net/http`, `encoding/json`, `crypto/*` and
   heavy dependencies in the main binary; put optional features in a module (see `modules/https`).
 - **One binary.** Each extra Go binary adds ~1.5 MB of runtime to every image, so utilities are subcommands.
 - **Declarative and strict.** New configuration keys need validation in `internal/config`, a check in
-  `ct-init check` when something can be verified at build time, and documentation in `docs/`.
-- **Tests.** New behaviour needs a test: unit tests next to the code, a `cmd/ct-init` test for anything that
+  `ct check` when something can be verified at build time, and documentation in `docs/`.
+- **Tests.** New behaviour needs a test: unit tests next to the code, a `cmd/ct` test for anything that
   involves processes or signals, and `test/e2e` for what only a real container shows (root, PID 1, caps).
 - Code, comments, docs and commit messages are in English. Format with `gofmt`.
 

@@ -6,11 +6,11 @@ listen on port 80 without root.
 ```sh
 docker compose up --build -d
 curl localhost:8080
-echo '# touched' >> rootfs/etc/caddy/Caddyfile     # ct-init restarts caddy within ~2 s
-docker compose exec caddy ct-init ctl logs caddy
+echo '# touched' >> rootfs/etc/caddy/Caddyfile     # ct restarts caddy within ~2 s
+docker compose exec caddy ct ctl logs caddy
 ```
 
-There is no shell in the image; `ct-init` provides `health`, `ctl` and `run`.
+There is no shell in the image; `ct` provides `health`, `ctl` and `run`.
 
 | Feature | Where |
 | --- | --- |

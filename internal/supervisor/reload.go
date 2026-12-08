@@ -10,7 +10,7 @@ import (
 )
 
 // reload re-reads services.d and applies the difference: new services start, removed ones
-// stop, changed ones are replaced. Main and the global settings (ct-init.yaml) stay as they
+// stop, changed ones are replaced. Main and the global settings (ct.yaml) stay as they
 // are, and running services that depend on a replaced one are not restarted (those still
 // waiting for it wait for the replacement instead).
 func (sv *Supervisor) reload() (string, error) {

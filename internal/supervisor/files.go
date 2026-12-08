@@ -42,7 +42,7 @@ func (sv *Supervisor) watch(s *svc) {
 			return
 		}
 		prev = snapshot(s.Watch)
-		t := s.target() // read once: 0 would signal ct-init's own process group
+		t := s.target() // read once: 0 would signal ct's own process group
 		if t == 0 {
 			continue
 		}

@@ -1,18 +1,18 @@
 # Commands
 
 ```
-ct-init [--] [cmd args...]               init and supervisor (the image ENTRYPOINT)
-ct-init health                           exit 0 if every service is healthy
-ct-init ctl <command>                    talk to the running ct-init
-ct-init run <svc> [--] cmd args          run cmd with a service's user, env, dir and limits
-ct-init check [cmd args...]              validate the configuration
-ct-init wait [-t 30s] TARGET...          wait for tcp:host:port, http(s)://..., file:/path
-ct-init tmpl [IN [OUT]]                  expand ${VAR} templates
-ct-init setpriv [flags] -- cmd args      drop privileges and exec
-ct-init --version | --help
+ct [--] [cmd args...]               init and supervisor (the image ENTRYPOINT)
+ct health                           exit 0 if every service is healthy
+ct ctl <command>                    talk to the running ct
+ct run <svc> [--] cmd args          run cmd with a service's user, env, dir and limits
+ct check [cmd args...]              validate the configuration
+ct wait [-t 30s] TARGET...          wait for tcp:host:port, http(s)://..., file:/path
+ct tmpl [IN [OUT]]                  expand ${VAR} templates
+ct setpriv [flags] -- cmd args      drop privileges and exec
+ct --version | --help
 ```
 
-A `CMD` that is named like a subcommand (`health`, `wait`…) needs `--` in front: `ct-init -- wait`.
+A `CMD` that is named like a subcommand (`health`, `wait`…) needs `--` in front: `ct -- wait`.
 
 ## health
 
@@ -21,8 +21,8 @@ unhealthy ones). It is the `HEALTHCHECK` of every `ct-base-*` image.
 
 ## ctl
 
-Talks to the running ct-init over its control socket (see `CT_INIT_SOCKET`). The socket is only accessible to
-ct-init's own user (root in most containers). Exit code 0 on success, 1 on error.
+Talks to the running ct over its control socket (see `CT_SOCKET`). The socket is only accessible to
+ct's own user (root in most containers). Exit code 0 on success, 1 on error.
 
 | Command | Effect |
 | --- | --- |
@@ -40,7 +40,7 @@ ct-init's own user (root in most containers). Exit code 0 on success, 1 on error
 
 **reload** starts new services, stops removed ones and replaces changed ones; unchanged services keep running.
 An invalid configuration is rejected without changing anything, and so is a reload while init hooks are still
-running. It does not touch main or `ct-init.yaml`, and
+running. It does not touch main or `ct.yaml`, and
 running services that depend on a replaced one are not restarted (services still waiting for it wait for the
 new instance). The reply lists what changed:
 
@@ -53,12 +53,12 @@ removed: old
 ## run
 
 ```sh
-docker exec app ct-init run web -- /app/server migrate --dry-run
+docker exec app ct run web -- /app/server migrate --dry-run
 ```
 
 Runs a command exactly as service `web` would run: its user (and `HOME`/`USER`), environment, working
 directory, capabilities, `no_new_privs` and rlimits. It also applies `FILE__*`/`*_FILE` secrets and `UMASK`,
-which `docker exec` does not inherit from ct-init. The command replaces ct-init, so its exit code and signals
+which `docker exec` does not inherit from ct. The command replaces ct, so its exit code and signals
 are the command's own.
 
 Exit codes: 2 for usage errors or an unknown service, 127 if the command is not found, 126 if it cannot be
@@ -67,7 +67,7 @@ started, 1 for other errors.
 ## check
 
 ```dockerfile
-RUN ["ct-init", "check", "/app/server", "--port", "80"]
+RUN ["ct", "check", "/app/server", "--port", "80"]
 ```
 
 Loads the configuration exactly as at startup (with the given command as main) and checks it: YAML and keys,
@@ -78,7 +78,7 @@ exits 0, or prints the problems and exits 1.
 ## wait
 
 ```sh
-ct-init wait -t 60s tcp:db:5432 http://auth:8080/health file:/run/ready
+ct wait -t 60s tcp:db:5432 http://auth:8080/health file:/run/ready
 ```
 
 Waits until every target is reachable, in order, checking every 250 ms. Exits 0 when all are, 1 on timeout
@@ -87,8 +87,8 @@ Waits until every target is reachable, in order, checking every 250 ms. Exits 0 
 ## tmpl
 
 ```sh
-ct-init tmpl /etc/nginx/nginx.conf.tmpl /etc/nginx/nginx.conf
-echo 'listen ${PORT:-80};' | ct-init tmpl
+ct tmpl /etc/nginx/nginx.conf.tmpl /etc/nginx/nginx.conf
+echo 'listen ${PORT:-80};' | ct tmpl
 ```
 
 Substitutes environment variables, only in their braced form, so `$host` in an nginx configuration stays as is:
@@ -106,7 +106,7 @@ Substitutes environment variables, only in their braced form, so `$host` in an n
 ## setpriv
 
 ```sh
-ct-init setpriv --user app --caps NET_BIND_SERVICE --no-new-privs --rlimit nofile=4096 -- /app/server
+ct setpriv --user app --caps NET_BIND_SERVICE --no-new-privs --rlimit nofile=4096 -- /app/server
 ```
 
 | Flag | Effect |

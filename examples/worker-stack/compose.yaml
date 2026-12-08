@@ -10,7 +10,7 @@ services:
     environment:
       PGHOST: db
       PGUSER: postgres
-      PGPASSWORD_FILE: /run/secrets/db_password   # ct-init turns it into PGPASSWORD
+      PGPASSWORD_FILE: /run/secrets/db_password   # ct turns it into PGPASSWORD
       WITH_WORKERS: "true"
       TZ: Europe/Madrid
     secrets: [db_password]

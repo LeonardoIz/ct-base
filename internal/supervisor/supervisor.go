@@ -1,4 +1,4 @@
-// Package supervisor is ct-init's PID 1 core: it reaps zombies, starts services in
+// Package supervisor is ct's PID 1 core: it reaps zombies, starts services in
 // dependency order, restarts them, runs scheduled jobs, forwards signals and shuts
 // everything down in reverse.
 package supervisor
@@ -70,7 +70,7 @@ type svc struct {
 func (s *svc) setState(st string) { s.state.Store(st) }
 func (s *svc) getState() string   { return s.state.Load().(string) }
 
-// healthy: states that do not make `ct-init health` fail.
+// healthy: states that do not make `ct health` fail.
 func (s *svc) healthy() bool {
 	st := s.getState()
 	return slices.Contains([]string{"ready", "done", "scheduled", "down"}, st) || (s.Type == "cron" && st == "running")
@@ -262,19 +262,19 @@ func (sv *Supervisor) loop() int {
 func openDevNull() uintptr {
 	fd, err := syscall.Open(os.DevNull, syscall.O_RDWR|syscall.O_CLOEXEC, 0)
 	if err != nil {
-		panic("ct-init: open /dev/null: " + err.Error())
+		panic("ct: open /dev/null: " + err.Error())
 	}
 	return uintptr(fd)
 }
 
 func (sv *Supervisor) logf(format string, a ...any) {
 	if sv.verbose {
-		sv.log.write(os.Stderr, "ct-init", "info", fmt.Sprintf(format, a...))
+		sv.log.write(os.Stderr, "ct", "info", fmt.Sprintf(format, a...))
 	}
 }
 
 func (sv *Supervisor) errf(format string, a ...any) {
-	sv.log.write(os.Stderr, "ct-init", "error", fmt.Sprintf(format, a...))
+	sv.log.write(os.Stderr, "ct", "error", fmt.Sprintf(format, a...))
 }
 
 func (sv *Supervisor) die(code int) {
@@ -526,7 +526,7 @@ func (sv *Supervisor) exec(s *svc) (int, error) {
 	}
 	argv0, argv := "", s.Exec
 	if s.Hardened() {
-		// ct-init re-executes itself as `setpriv`, which drops privileges and execs the service.
+		// ct re-executes itself as `setpriv`, which drops privileges and execs the service.
 		argv0, argv, cred = "/proc/self/exe", setprivArgv(s.Service, s.Exec), nil
 	} else if argv0, err = lookPath(s.Exec[0], envLookup(env, "PATH")); err != nil {
 		return 127, err
@@ -599,9 +599,9 @@ func (sv *Supervisor) exec(s *svc) (int, error) {
 	return exitCode(ws), nil
 }
 
-// setprivArgv returns the `ct-init setpriv` command that runs argv with s's hardening.
+// setprivArgv returns the `ct setpriv` command that runs argv with s's hardening.
 func setprivArgv(s *config.Service, argv []string) []string {
-	out := []string{"ct-init", "setpriv"}
+	out := []string{"ct", "setpriv"}
 	if s.User != "" {
 		out = append(out, "--user", s.User)
 	}

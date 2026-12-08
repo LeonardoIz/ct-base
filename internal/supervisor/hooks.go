@@ -9,15 +9,15 @@ import (
 	"time"
 )
 
-// goHooks are registered by compiled-in modules (see package ctinit).
+// goHooks are registered by compiled-in modules (see package ct).
 var goHooks = map[string][]func(exitCode int) error{}
 
 // AddHook registers fn for phase "init" or "finish". Call it from init() only.
-// ct-init reaps every child process, so a hook that runs commands with os/exec gets
+// ct reaps every child process, so a hook that runs commands with os/exec gets
 // ECHILD from Wait; use cmd.Run's error only for start failures, or check side effects.
 func AddHook(phase string, fn func(exitCode int) error) {
 	if phase != "init" && phase != "finish" {
-		panic("ct-init: unknown hook phase " + phase)
+		panic("ct: unknown hook phase " + phase)
 	}
 	goHooks[phase] = append(goHooks[phase], fn)
 }
@@ -35,10 +35,10 @@ func (sv *Supervisor) runHooks(phase string, sigs <-chan os.Signal, exitCode int
 		}
 	}
 	var timeout time.Duration
-	env := []string{"CT_INIT_PHASE=" + phase}
+	env := []string{"CT_PHASE=" + phase}
 	if phase == "finish" {
 		timeout = sv.cfg.ShutdownTimeout
-		env = append(env, "CT_INIT_EXIT_CODE="+strconv.Itoa(exitCode))
+		env = append(env, "CT_EXIT_CODE="+strconv.Itoa(exitCode))
 	}
 	files, _ := filepath.Glob(filepath.Join(sv.cfg.Dir, "hooks", phase+".d", "*"))
 	for _, f := range files {

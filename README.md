@@ -1,14 +1,14 @@
 # ct-base
 
-Container base images built around **ct-init**, a small init system and service supervisor written in Go.
+Container base images built around **ct**, a small init system and service supervisor written in Go.
 One static binary (~3.5 MB, no libc, no shell) that runs as PID 1, supervises one or many services and
 ships the utilities containers usually need. Images for `amd64` and `arm64`.
 
-> **Status:** first release, v0.1.0. The configuration format may still change before 1.0; breaking changes are listed in the [changelog](CHANGELOG.md).
+> **Status:** v0.2.0. The configuration format may still change before 1.0; breaking changes are listed in the [changelog](CHANGELOG.md).
 
 ## Why
 
-s6-overlay, the linuxserver.io base and tini each cover part of the job. ct-init aims to cover all of it with
+s6-overlay, the linuxserver.io base and tini each cover part of the job. ct aims to cover all of it with
 one declarative YAML file per service and no shell scripts:
 
 - **PID 1 done right:** zombie reaping, signal forwarding, exit codes, ordered shutdown.
@@ -24,10 +24,10 @@ one declarative YAML file per service and no shell scripts:
 ## Quick start
 
 ```dockerfile
-FROM ghcr.io/leonardoiz/ct-base-alpine:0.1
+FROM ghcr.io/leonardoiz/ct-base-alpine:0.2
 COPY app /app/server
-COPY services.d/ /etc/ct-init/services.d/
-RUN ["ct-init", "check", "/app/server"]   # fail the build on a bad config
+COPY services.d/ /etc/ct/services.d/
+RUN ["ct", "check", "/app/server"]   # fail the build on a bad config
 CMD ["/app/server"]
 ```
 
@@ -51,32 +51,32 @@ restart_limit: 5/1m
 
 The `CMD` becomes the `main` service: it starts last, and the container stops when it exits.
 Without a `CMD`, the container runs until every service has finished.
-With neither a `CMD` nor services, ct-init behaves like `tini`.
+With neither a `CMD` nor services, ct behaves like `tini`.
 
 ```sh
-docker exec app ct-init ctl status
-docker exec app ct-init ctl logs -f worker-0
-docker exec app ct-init run worker-0 -- /app/server shell
+docker exec app ct ctl status
+docker exec app ct ctl logs -f worker-0
+docker exec app ct run worker-0 -- /app/server shell
 ```
 
 ## Images
 
 | Image | Based on | Contents |
 | --- | --- | --- |
-| `ghcr.io/leonardoiz/ct-base-scratch` | `scratch` | ct-init, CA certificates, tzdata, users |
-| `ghcr.io/leonardoiz/ct-base-distroless` | `gcr.io/distroless/static-debian13` | ct-init, CA certificates, tzdata, users |
-| `ghcr.io/leonardoiz/ct-base-alpine` | `alpine:3.25` | ct-init, tzdata, user `app` |
-| `ghcr.io/leonardoiz/ct-base-debian` | `debian:trixie-slim` | ct-init, CA certificates, tzdata, user `app` |
-| `ghcr.io/leonardoiz/ct-init` | `scratch` | only `/ct-init`, to copy into any image |
+| `ghcr.io/leonardoiz/ct-base-scratch` | `scratch` | ct, CA certificates, tzdata, users |
+| `ghcr.io/leonardoiz/ct-base-distroless` | `gcr.io/distroless/static-debian13` | ct, CA certificates, tzdata, users |
+| `ghcr.io/leonardoiz/ct-base-alpine` | `alpine:3.25` | ct, tzdata, user `app` |
+| `ghcr.io/leonardoiz/ct-base-debian` | `debian:trixie-slim` | ct, CA certificates, tzdata, user `app` |
+| `ghcr.io/leonardoiz/ct` | `scratch` | only `/ct`, to copy into any image |
 
-All `ct-base-*` images use ct-init as `ENTRYPOINT` and `ct-init health` as `HEALTHCHECK`.
-See [docs/images.md](docs/images.md) for users, tags, environment variables and using ct-init in your own image.
+All `ct-base-*` images use ct as `ENTRYPOINT` and `ct health` as `HEALTHCHECK`.
+See [docs/images.md](docs/images.md) for users, tags, environment variables and using ct in your own image.
 
 ## Documentation
 
 | Document | Contents |
 | --- | --- |
-| [Configuration](docs/configuration.md) | `ct-init.yaml`, service files, probes, lifecycle, states |
+| [Configuration](docs/configuration.md) | `ct.yaml`, service files, probes, lifecycle, states |
 | [Commands](docs/commands.md) | `health`, `ctl`, `run`, `check`, `wait`, `tmpl`, `setpriv` |
 | [Images](docs/images.md) | variants, tags, users, environment variables |
 | [Extending](docs/extending.md) | hooks, mods, compiled modules, `https://` probes |

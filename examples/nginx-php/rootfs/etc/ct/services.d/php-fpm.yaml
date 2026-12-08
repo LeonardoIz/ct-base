@@ -1,5 +1,5 @@
 # php-fpm: its pool runs as user app (see php-fpm.d/www.conf). Sessions live in a
-# directory that ct-init creates and hands to app before the first start.
+# directory that ct creates and hands to app before the first start.
 exec: [php-fpm84, --nodaemonize, --force-stderr]
 dirs: [{path: /var/lib/php/sessions, owner: app, mode: "0700"}]
 ready: {tcp: "127.0.0.1:9000"}

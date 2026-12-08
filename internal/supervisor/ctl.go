@@ -14,17 +14,17 @@ import (
 )
 
 // Control socket candidates: /run when writable (root), /tmp otherwise (rootless containers).
-// $CT_INIT_SOCKET overrides both.
-var socketPaths = []string{"/run/ct-init.sock", "/tmp/ct-init.sock"}
+// $CT_SOCKET overrides both.
+var socketPaths = []string{"/run/ct.sock", "/tmp/ct.sock"}
 
 func sockets() []string {
-	if p := os.Getenv("CT_INIT_SOCKET"); p != "" {
+	if p := os.Getenv("CT_SOCKET"); p != "" {
 		return []string{p}
 	}
 	return socketPaths
 }
 
-// listen serves the control socket. Failure only disables `ct-init health` and `ctl`.
+// listen serves the control socket. Failure only disables `ct health` and `ctl`.
 func (sv *Supervisor) listen() {
 	var l net.Listener
 	var err error
@@ -179,7 +179,7 @@ func (sv *Supervisor) statusJSON() string {
 	return string(append(b, "]\n"...))
 }
 
-// Ctl sends cmd to the running ct-init, copies the reply to w and returns the exit code.
+// Ctl sends cmd to the running ct, copies the reply to w and returns the exit code.
 func Ctl(cmd string, w io.Writer) int {
 	var c net.Conn
 	var err error
@@ -189,7 +189,7 @@ func Ctl(cmd string, w io.Writer) int {
 		}
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "ct-init: cannot reach ct-init: %v\n", err)
+		fmt.Fprintf(os.Stderr, "ct: cannot reach ct: %v\n", err)
 		return 1
 	}
 	defer c.Close()
@@ -197,7 +197,7 @@ func Ctl(cmd string, w io.Writer) int {
 		c.SetDeadline(time.Now().Add(30 * time.Second))
 	}
 	if _, err := io.WriteString(c, cmd+"\n"); err != nil {
-		fmt.Fprintf(os.Stderr, "ct-init: %v\n", err)
+		fmt.Fprintf(os.Stderr, "ct: %v\n", err)
 		return 1
 	}
 	br := bufio.NewReader(c)
@@ -205,7 +205,7 @@ func Ctl(cmd string, w io.Writer) int {
 	head = strings.TrimSuffix(head, "\n")
 	if err != nil || head != "ok" {
 		if head == "" {
-			head = "error: no reply from ct-init"
+			head = "error: no reply from ct"
 		}
 		fmt.Fprintln(w, head)
 		return 1

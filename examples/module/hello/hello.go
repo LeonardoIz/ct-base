@@ -1,16 +1,16 @@
-// Package hello is an example ct-init module: it adds `ct-init hello` and an init hook.
-// Build a ct-init with it as in examples/module/ct-init-hello.
+// Package hello is an example ct module: it adds `ct hello` and an init hook.
+// Build a ct with it as in examples/module/ct-hello.
 package hello
 
 import (
 	"fmt"
 	"os"
 
-	"github.com/LeonardoIz/ct-base/ctinit"
+	"github.com/LeonardoIz/ct-base/ct"
 )
 
 func init() {
-	ctinit.RegisterCommand("hello", "hello [NAME]                   example module command", func(args []string) int {
+	ct.RegisterCommand("hello", "hello [NAME]                   example module command", func(args []string) int {
 		name := "world"
 		if len(args) > 0 {
 			name = args[0]
@@ -18,7 +18,7 @@ func init() {
 		fmt.Printf("hello, %s\n", name)
 		return 0
 	})
-	ctinit.RegisterHook("init", func(int) error {
+	ct.RegisterHook("init", func(int) error {
 		fmt.Fprintln(os.Stderr, "hello module: init hook")
 		return nil
 	})

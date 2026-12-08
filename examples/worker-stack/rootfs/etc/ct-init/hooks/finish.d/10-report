@@ -1,3 +1,0 @@
-#!/bin/sh
-# Runs after every service stopped.
-echo "app stopped with exit code $CT_INIT_EXIT_CODE"

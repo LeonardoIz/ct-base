@@ -1,5 +1,5 @@
-// Package config loads ct-init's YAML configuration:
-// <dir>/ct-init.yaml (optional, global) and <dir>/services.d/*.yaml (one service per file).
+// Package config loads ct's YAML configuration:
+// <dir>/ct.yaml (optional, global) and <dir>/services.d/*.yaml (one service per file).
 package config
 
 import (
@@ -24,7 +24,7 @@ import (
 	"github.com/LeonardoIz/ct-base/internal/tmpl"
 )
 
-const DefaultDir = "/etc/ct-init"
+const DefaultDir = "/etc/ct"
 
 type Config struct {
 	ShutdownTimeout time.Duration `yaml:"shutdown_timeout"`
@@ -104,7 +104,7 @@ type Probe struct {
 	Failures int           `yaml:"failures"` // live only
 }
 
-// Hardened reports whether the service needs `ct-init setpriv` to start.
+// Hardened reports whether the service needs `ct setpriv` to start.
 func (s *Service) Hardened() bool { return s.Caps != nil || s.NoNewPrivs || len(s.Rlimits) > 0 }
 
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
@@ -122,16 +122,16 @@ func (s *Service) Signal() syscall.Signal { return Signals[s.StopSignal] }
 // Load reads dir. A missing dir yields an empty config (plain tini-like mode).
 func Load(dir string) (*Config, error) {
 	c := &Config{ShutdownTimeout: 10 * time.Second, LogPrefix: true, LogFormat: "text", Dir: dir}
-	if err := decodeFile(filepath.Join(dir, "ct-init.yaml"), c); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := decodeFile(filepath.Join(dir, "ct.yaml"), c); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "services.d", "*.yaml"))
 	more, _ := filepath.Glob(filepath.Join(dir, "services.d", "*.yml"))
 	files = append(files, more...)
 	slices.Sort(files)
-	// $CT_INIT_DISABLE=a,b turns services off, like enabled: false in their file.
+	// $CT_DISABLE=a,b turns services off, like enabled: false in their file.
 	off := map[string]bool{}
-	for _, n := range strings.Split(os.Getenv("CT_INIT_DISABLE"), ",") {
+	for _, n := range strings.Split(os.Getenv("CT_DISABLE"), ",") {
 		if n = strings.TrimSpace(n); n != "" {
 			off[n] = true
 		}

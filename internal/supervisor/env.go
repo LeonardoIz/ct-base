@@ -204,7 +204,7 @@ func httpOK(raw string) bool {
 	return err == nil && code > 0 && code < 400
 }
 
-// CheckService reports problems `ct-init check` can find before runtime: an unknown
+// CheckService reports problems `ct check` can find before runtime: an unknown
 // user or an executable missing from the service's PATH.
 func CheckService(s *config.Service) error {
 	env, _, err := serviceEnv(s)

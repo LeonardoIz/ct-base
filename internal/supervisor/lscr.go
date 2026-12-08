@@ -19,7 +19,7 @@ func ApplyUserEnv() error {
 		return nil
 	}
 	if os.Getuid() != 0 {
-		fmt.Fprintln(os.Stderr, "ct-init: PUID/PGID ignored: not running as root")
+		fmt.Fprintln(os.Stderr, "ct: PUID/PGID ignored: not running as root")
 		return nil
 	}
 	return remapUser("/etc/passwd", "/etc/group", "app", puid, pgid)

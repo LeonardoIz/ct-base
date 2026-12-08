@@ -28,7 +28,7 @@ func TestLoadMissingDir(t *testing.T) {
 
 func TestLoadDefaultsAndOrder(t *testing.T) {
 	dir := t.TempDir()
-	write(t, dir, "ct-init.yaml", "shutdown_timeout: 3s\n")
+	write(t, dir, "ct.yaml", "shutdown_timeout: 3s\n")
 	write(t, dir, "services.d/app.yaml", "exec: [/app]\ndepends: [migrate]\nready: {tcp: ':80'}\n")
 	write(t, dir, "services.d/migrate.yml", "type: oneshot\nexec: [/migrate]\n")
 	c, err := Load(dir)
@@ -69,7 +69,7 @@ func TestLoadErrors(t *testing.T) {
 
 func TestExamplesLoad(t *testing.T) {
 	dirs, _ := filepath.Glob("../../examples/*/services.d")
-	more, _ := filepath.Glob("../../examples/*/rootfs/etc/ct-init/services.d")
+	more, _ := filepath.Glob("../../examples/*/rootfs/etc/ct/services.d")
 	dirs = append(dirs, more...)
 	if len(dirs) == 0 {
 		t.Fatal("no examples found")
@@ -92,7 +92,7 @@ func TestCycle(t *testing.T) {
 
 func TestValidateTwiceAndNewFields(t *testing.T) {
 	dir := t.TempDir()
-	write(t, dir, "ct-init.yaml", "log_format: json\n")
+	write(t, dir, "ct.yaml", "log_format: json\n")
 	write(t, dir, "services.d/web.yaml", "exec: [/w]\nready: {tcp: ':80'}\nlive: {exec: [/check]}\ncaps: []\nno_new_privs: true\nrlimits: {nofile: '1024:2048'}\n")
 	write(t, dir, "services.d/backup.yaml", "type: cron\nschedule: '@daily'\nexec: [/b]\n")
 	c, err := Load(dir)
@@ -152,7 +152,7 @@ func TestNewFieldErrors(t *testing.T) {
 		})
 	}
 	dir := t.TempDir()
-	write(t, dir, "ct-init.yaml", "log_format: xml\n")
+	write(t, dir, "ct.yaml", "log_format: xml\n")
 	if _, err := Load(dir); err == nil {
 		t.Fatal("bad log_format accepted")
 	}
@@ -164,7 +164,7 @@ func TestEnabledDisableReplicas(t *testing.T) {
 	write(t, dir, "services.d/migrate.yaml", "type: oneshot\nexec: [/m]\nenabled: ${RUN_MIGRATIONS:-false}\n")
 	write(t, dir, "services.d/worker.yaml", "exec: [/wk]\nreplicas: 3\nenv: {A: b}\n")
 	write(t, dir, "services.d/cache.yaml", "exec: [/c]\n")
-	t.Setenv("CT_INIT_DISABLE", "cache, other")
+	t.Setenv("CT_DISABLE", "cache, other")
 	c, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)

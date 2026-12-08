@@ -3,6 +3,23 @@
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com),
 and versions follow [semantic versioning](https://semver.org).
 
+## [0.2.0] - 2026-12-08
+
+### Changed
+
+- **Breaking:** ct-init is now called `ct`, since it does more than init. Update your images:
+
+  | 0.1 | 0.2 |
+  | --- | --- |
+  | `/usr/bin/ct-init`, `ct-init health`, `ct-init ctl …` | `/usr/bin/ct`, `ct health`, `ct ctl …` |
+  | `/etc/ct-init/`, `ct-init.yaml` | `/etc/ct/`, `ct.yaml` |
+  | `CT_INIT_*` variables (`CT_INIT_DIR`, `CT_INIT_SOCKET`, `CT_INIT_DISABLE`…) | `CT_*` (`CT_DIR`, `CT_SOCKET`, `CT_DISABLE`…) |
+  | `/run/ct-init.sock` | `/run/ct.sock` |
+  | image `ghcr.io/leonardoiz/ct-init` (binary at `/ct-init`) | `ghcr.io/leonardoiz/ct` (binary at `/ct`) |
+  | Go package `github.com/LeonardoIz/ct-base/ctinit` | `github.com/LeonardoIz/ct-base/ct` |
+
+- CI signs every published image.
+
 ## [0.1.0] - 2026-12-08
 
 First release.
@@ -28,4 +45,5 @@ First release.
 - Extension points: init/finish hooks, mods, compiled modules (`ctinit` package), and the `modules/https`
   module for `https://` probes.
 
+[0.2.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.2.0
 [0.1.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.1.0

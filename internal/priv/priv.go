@@ -1,5 +1,5 @@
 // Package priv drops privileges before exec: user and groups, capabilities,
-// no_new_privs and resource limits. It backs `ct-init setpriv`, which the supervisor
+// no_new_privs and resource limits. It backs `ct setpriv`, which the supervisor
 // also re-executes for services that use caps, no_new_privs or rlimits.
 package priv
 
@@ -157,7 +157,7 @@ func Exec(spec Spec, argv0 string, argv, env []string) error {
 		for c := 0; c <= lastCap(); c++ {
 			if !slices.Contains(keep, c) {
 				if err := prctl(prCapBSetDrop, uintptr(c), 0); err != nil {
-					return fmt.Errorf("drop capability %s: %w (caps need ct-init to run as root)", capName(c), err)
+					return fmt.Errorf("drop capability %s: %w (caps need ct to run as root)", capName(c), err)
 				}
 			}
 		}

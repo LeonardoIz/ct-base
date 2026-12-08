@@ -9,7 +9,7 @@
 //	testsvc stat PATH            print "uid:gid:mode" (octal permissions)
 //	testsvc write FILE TEXT      write TEXT and a newline to FILE
 //
-// Invoked through a symlink ending in "hook", it writes $CT_INIT_EXIT_CODE to /tmp/hook-$CT_INIT_PHASE.
+// Invoked through a symlink ending in "hook", it writes $CT_EXIT_CODE to /tmp/hook-$CT_PHASE.
 package main
 
 import (
@@ -26,7 +26,7 @@ import (
 
 func main() {
 	if strings.HasSuffix(filepath.Base(os.Args[0]), "hook") {
-		must(os.WriteFile("/tmp/hook-"+os.Getenv("CT_INIT_PHASE"), []byte(os.Getenv("CT_INIT_EXIT_CODE")+"\n"), 0o644))
+		must(os.WriteFile("/tmp/hook-"+os.Getenv("CT_PHASE"), []byte(os.Getenv("CT_EXIT_CODE")+"\n"), 0o644))
 		return
 	}
 	if len(os.Args) < 2 {

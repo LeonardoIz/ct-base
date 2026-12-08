@@ -1,6 +1,6 @@
 VARIANT ?= alpine
 VARIANTS := scratch distroless alpine debian
-LDFLAGS := -s -w -X github.com/LeonardoIz/ct-base/ctinit.Version=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS := -s -w -X github.com/LeonardoIz/ct-base/ct.Version=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
 .PHONY: test lint build e2e e2e-all clean
 
@@ -13,7 +13,7 @@ lint:
 	test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
 
 build:
-	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o dist/ct-init ./cmd/ct-init
+	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o dist/ct ./cmd/ct
 
 e2e:
 	docker buildx build --target e2e --build-arg BASE=ct-base-$(VARIANT) -t ct-base-e2e:$(VARIANT) --load .

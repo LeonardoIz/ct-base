@@ -1,5 +1,5 @@
 # Three workers (worker-0, worker-1, worker-2), each with its own CT_INSTANCE.
-# Turn them off with WITH_WORKERS=false or CT_INIT_DISABLE=worker.
+# Turn them off with WITH_WORKERS=false or CT_DISABLE=worker.
 enabled: ${WITH_WORKERS:-true}
 replicas: 3
 user: app

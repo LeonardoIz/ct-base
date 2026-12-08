@@ -1,15 +1,15 @@
-// Package ctinit is ct-init's entry point, importable so you can build ct-init with
+// Package ct is ct's entry point, importable so you can build ct with
 // extra modules compiled in (see examples/module):
 //
 //	package main
 //
 //	import (
-//		"github.com/LeonardoIz/ct-base/ctinit"
-//		_ "example.com/my/module" // calls ctinit.RegisterCommand / RegisterHook in init()
+//		"github.com/LeonardoIz/ct-base/ct"
+//		_ "example.com/my/module" // calls ct.RegisterCommand / RegisterHook in init()
 //	)
 //
-//	func main() { ctinit.Main() }
-package ctinit
+//	func main() { ct.Main() }
+package ct
 
 import (
 	"fmt"
@@ -25,7 +25,7 @@ import (
 	"github.com/LeonardoIz/ct-base/internal/supervisor"
 )
 
-// Version is set at build time with -ldflags "-X github.com/LeonardoIz/ct-base/ctinit.Version=...".
+// Version is set at build time with -ldflags "-X github.com/LeonardoIz/ct-base/ct.Version=...".
 var Version = "dev"
 
 type command struct {
@@ -35,17 +35,17 @@ type command struct {
 
 var commands = map[string]command{}
 
-// RegisterCommand adds `ct-init <name> args...`. Call it from init(); names must be unique.
+// RegisterCommand adds `ct <name> args...`. Call it from init(); names must be unique.
 func RegisterCommand(name, usage string, run func(args []string) int) {
 	if _, dup := commands[name]; dup || name == "" || strings.HasPrefix(name, "-") {
-		panic("ct-init: bad or duplicate command " + name)
+		panic("ct: bad or duplicate command " + name)
 	}
 	commands[name] = command{usage, run}
 }
 
 // RegisterHook runs fn in phase "init" (before services; an error aborts startup) or
 // "finish" (after everything stopped; errors are only logged), before the hook files.
-// As PID 1, ct-init reaps every child: commands started with os/exec cannot be waited
+// As PID 1, ct reaps every child: commands started with os/exec cannot be waited
 // for (Wait returns ECHILD), so check their effects instead of their exit status.
 func RegisterHook(phase string, fn func(exitCode int) error) { supervisor.AddHook(phase, fn) }
 
@@ -57,21 +57,21 @@ func RegisterProbeScheme(name, defaultPort string, dial func(addr, serverName st
 
 func usage() string {
 	var b strings.Builder
-	b.WriteString("usage: ct-init [--] [cmd args...]      init and supervisor (ENTRYPOINT)\n")
+	b.WriteString("usage: ct [--] [cmd args...]      init and supervisor (ENTRYPOINT)\n")
 	names := make([]string, 0, len(commands))
 	for n := range commands {
 		names = append(names, n)
 	}
 	slices.Sort(names)
 	for _, n := range names {
-		fmt.Fprintf(&b, "       ct-init %s\n", commands[n].usage)
+		fmt.Fprintf(&b, "       ct %s\n", commands[n].usage)
 	}
-	b.WriteString("\nServices: $CT_INIT_DIR/services.d/*.yaml (default /etc/ct-init).\n")
+	b.WriteString("\nServices: $CT_DIR/services.d/*.yaml (default /etc/ct).\n")
 	b.WriteString("Docs: https://github.com/LeonardoIz/ct-base\n")
 	return b.String()
 }
 
-// Main runs ct-init and exits.
+// Main runs ct and exits.
 func Main() {
 	args := os.Args[1:]
 	if len(args) > 0 {
@@ -79,7 +79,7 @@ func Main() {
 		case a == "--":
 			args = args[1:]
 		case a == "-V" || a == "--version":
-			fmt.Println("ct-init", Version)
+			fmt.Println("ct", Version)
 			return
 		case a == "-h" || a == "--help":
 			fmt.Print(usage())
@@ -94,16 +94,16 @@ func Main() {
 }
 
 func runInit(args []string) int {
-	if os.Getenv("CT_INIT_ACTIVE") != "" && len(args) > 0 {
-		// Nested under a running ct-init (e.g. CMD ["ct-init", ...] in an image whose
-		// ENTRYPOINT is already ct-init): don't start the services twice, just run cmd.
+	if os.Getenv("CT_ACTIVE") != "" && len(args) > 0 {
+		// Nested under a running ct (e.g. CMD ["ct", ...] in an image whose
+		// ENTRYPOINT is already ct): don't start the services twice, just run cmd.
 		path, err := exec.LookPath(args[0])
 		if err != nil {
 			fail("%v", err)
 		}
 		fail("%v", syscall.Exec(path, args, os.Environ()))
 	}
-	os.Setenv("CT_INIT_ACTIVE", "1")
+	os.Setenv("CT_ACTIVE", "1")
 
 	if err := supervisor.LoadFileEnv(); err != nil {
 		fail("%v", err)
@@ -122,9 +122,9 @@ func runInit(args []string) int {
 	return supervisor.Run(cfg, verbose)
 }
 
-// loadConfig reads $CT_INIT_DIR and adds args, if any, as the "main" service.
+// loadConfig reads $CT_DIR and adds args, if any, as the "main" service.
 func loadConfig(args []string) (*config.Config, error) {
-	dir := os.Getenv("CT_INIT_DIR")
+	dir := os.Getenv("CT_DIR")
 	if dir == "" {
 		dir = config.DefaultDir
 	}
@@ -149,6 +149,6 @@ func loadConfig(args []string) (*config.Config, error) {
 }
 
 func fail(format string, a ...any) {
-	fmt.Fprintf(os.Stderr, "ct-init: "+format+"\n", a...)
+	fmt.Fprintf(os.Stderr, "ct: "+format+"\n", a...)
 	os.Exit(1)
 }

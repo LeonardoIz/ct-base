@@ -24,11 +24,11 @@ import (
 var bin string
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "ct-init-test")
+	dir, err := os.MkdirTemp("", "ct-test")
 	if err != nil {
 		panic(err)
 	}
-	bin = filepath.Join(dir, "ct-init")
+	bin = filepath.Join(dir, "ct")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		panic(string(out))
 	}
@@ -39,7 +39,7 @@ func TestMain(m *testing.M) {
 
 type fixture struct {
 	t   *testing.T
-	dir string // used as CT_INIT_DIR and scratch space ($D in scripts)
+	dir string // used as CT_DIR and scratch space ($D in scripts)
 }
 
 var parallel sync.Map // tests already marked parallel (several fixtures per test are fine)
@@ -62,7 +62,7 @@ func (f *fixture) cmd(env []string, args ...string) (*exec.Cmd, *bytes.Buffer) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	f.t.Cleanup(cancel)
 	c := exec.CommandContext(ctx, bin, args...)
-	c.Env = append(os.Environ(), append([]string{"CT_INIT_DIR=" + f.dir, "D=" + f.dir, "CT_INIT_SOCKET=" + filepath.Join(f.dir, "ctl.sock")}, env...)...)
+	c.Env = append(os.Environ(), append([]string{"CT_DIR=" + f.dir, "D=" + f.dir, "CT_SOCKET=" + filepath.Join(f.dir, "ctl.sock")}, env...)...)
 	var stderr bytes.Buffer
 	c.Stderr = &stderr
 	return c, &stderr
@@ -179,7 +179,7 @@ func TestFileEnv(t *testing.T) {
 
 func TestReapsOrphans(t *testing.T) {
 	f := newFixture(t, nil)
-	// The subshell exits at once, so its background sleep is reparented to ct-init.
+	// The subshell exits at once, so its background sleep is reparented to ct.
 	c, se := f.cmd(nil, "sh", "-c", "(sleep 0.2 &); sleep 1.5")
 	if err := c.Start(); err != nil {
 		t.Fatal(err)
@@ -247,7 +247,7 @@ func TestLogPrefix(t *testing.T) {
 
 func TestLogPrefixDisabled(t *testing.T) {
 	f := newFixture(t, map[string]string{"bg": "exec: [sh, -c, 'echo hi >&2; exec sleep 30']\n"})
-	os.WriteFile(filepath.Join(f.dir, "ct-init.yaml"), []byte("log_prefix: false\n"), 0o644)
+	os.WriteFile(filepath.Join(f.dir, "ct.yaml"), []byte("log_prefix: false\n"), 0o644)
 	got, se := f.run(nil, "sleep", "0.3")
 	expect(t, got, 0, se)
 	if strings.Contains(se, "[bg]") || !strings.Contains(se, "hi\n") {
@@ -299,14 +299,14 @@ func TestHealthStatusRestart(t *testing.T) {
 func TestHealthWithoutCtInit(t *testing.T) {
 	f := newFixture(t, nil)
 	if n, _ := f.ctl("health"); n != 1 {
-		t.Fatalf("health without a running ct-init exited %d", n)
+		t.Fatalf("health without a running ct exited %d", n)
 	}
 }
 
 func TestHooks(t *testing.T) {
 	f := newFixture(t, nil)
-	f.hook("init", "10-a", `echo $CT_INIT_PHASE > $D/init`)
-	f.hook("finish", "10-a", `echo $CT_INIT_EXIT_CODE > $D/finish`)
+	f.hook("init", "10-a", `echo $CT_PHASE > $D/init`)
+	f.hook("finish", "10-a", `echo $CT_EXIT_CODE > $D/finish`)
 	got, se := f.run(nil, "sh", "-c", "test -f $D/init && exit 3")
 	expect(t, got, 3, se)
 	if b, _ := os.ReadFile(filepath.Join(f.dir, "finish")); string(b) != "3\n" {
@@ -317,7 +317,7 @@ func TestHooks(t *testing.T) {
 func TestInitHookFailureAborts(t *testing.T) {
 	f := newFixture(t, nil)
 	f.hook("init", "10-fail", `exit 5`)
-	f.hook("finish", "10-a", `echo $CT_INIT_EXIT_CODE > $D/finish`)
+	f.hook("finish", "10-a", `echo $CT_EXIT_CODE > $D/finish`)
 	got, se := f.run(nil, "touch", filepath.Join(f.dir, "main-ran"))
 	expect(t, got, 5, se)
 	if _, err := os.Stat(filepath.Join(f.dir, "main-ran")); err == nil {
@@ -364,7 +364,7 @@ func lines(path string) int {
 	return strings.Count(string(b), "\n")
 }
 
-// startMain starts ct-init with a main that runs until $D/stop exists.
+// startMain starts ct with a main that runs until $D/stop exists.
 func (f *fixture) startMain(env ...string) (*exec.Cmd, *bytes.Buffer) {
 	c, se := f.cmd(env, "sh", "-c", `until [ -f $D/stop ]; do sleep 0.05; done`)
 	if err := c.Start(); err != nil {
@@ -500,7 +500,7 @@ func TestReprobeAfterRestart(t *testing.T) {
 
 func TestJSONLogs(t *testing.T) {
 	f := newFixture(t, map[string]string{"bg": "exec: [sh, -c, 'echo hi >&2; exec sleep 30']\n"})
-	os.WriteFile(filepath.Join(f.dir, "ct-init.yaml"), []byte("log_format: json\n"), 0o644)
+	os.WriteFile(filepath.Join(f.dir, "ct.yaml"), []byte("log_format: json\n"), 0o644)
 	c, se := f.cmd(nil, "sh", "-c", "echo from-main; sleep 0.3")
 	var stdout bytes.Buffer
 	c.Stdout = &stdout
@@ -516,8 +516,8 @@ func TestJSONLogs(t *testing.T) {
 	}
 	want := map[entry]bool{{Level: "error", Source: "bg", Msg: "hi"}: false, {Level: "info", Source: "main", Msg: "from-main"}: false}
 	for _, e := range got {
-		if e.Source == "ct-init" && e.Level == "" {
-			t.Errorf("ct-init entry without level: %+v", e)
+		if e.Source == "ct" && e.Level == "" {
+			t.Errorf("ct entry without level: %+v", e)
 		}
 		e.Time = ""
 		if _, ok := want[e]; ok {
@@ -534,7 +534,7 @@ func TestJSONLogs(t *testing.T) {
 func TestInitHookInterruptible(t *testing.T) {
 	f := newFixture(t, nil)
 	f.hook("init", "10-slow", `touch $D/hook; exec sleep 30`)
-	f.hook("finish", "10-a", `echo $CT_INIT_EXIT_CODE > $D/finish`)
+	f.hook("finish", "10-a", `echo $CT_EXIT_CODE > $D/finish`)
 	c, se := f.cmd(nil, "true")
 	if err := c.Start(); err != nil {
 		t.Fatal(err)
@@ -621,8 +621,8 @@ func TestSetprivAndHardenedService(t *testing.T) {
 
 func TestCompiledModule(t *testing.T) {
 	f := newFixture(t, nil)
-	mod := filepath.Join(f.dir, "ct-init-hello")
-	if out, err := exec.Command("go", "build", "-o", mod, "../../examples/module/ct-init-hello").CombinedOutput(); err != nil {
+	mod := filepath.Join(f.dir, "ct-hello")
+	if out, err := exec.Command("go", "build", "-o", mod, "../../examples/module/ct-hello").CombinedOutput(); err != nil {
 		t.Fatal(string(out))
 	}
 	out, err := exec.Command(mod, "hello", "ct").Output()
@@ -630,7 +630,7 @@ func TestCompiledModule(t *testing.T) {
 		t.Fatalf("hello command: %q %v", out, err)
 	}
 	c := exec.Command(mod, "true")
-	c.Env = append(os.Environ(), "CT_INIT_DIR="+f.dir, "CT_INIT_SOCKET="+filepath.Join(f.dir, "s"))
+	c.Env = append(os.Environ(), "CT_DIR="+f.dir, "CT_SOCKET="+filepath.Join(f.dir, "s"))
 	if b, err := c.CombinedOutput(); err != nil || !strings.Contains(string(b), "hello module: init hook") {
 		t.Fatalf("module hook: %q %v", b, err)
 	}
@@ -702,7 +702,7 @@ func TestReplicasAndDisable(t *testing.T) {
 		"extra":  "exec: [sh, -c, 'touch $D/extra; exec sleep 30']\n",
 		"opt":    "enabled: ${WITH_OPT:-false}\nexec: [sh, -c, 'touch $D/opt; exec sleep 30']\n",
 	})
-	c, se := f.startMain("CT_INIT_DISABLE=extra")
+	c, se := f.startMain("CT_DISABLE=extra")
 	waitFor(t, "3 workers", func() bool { return lines(filepath.Join(f.dir, "workers")) == 3 })
 	_, out := f.ctl("ctl", "status")
 	for _, n := range []string{"worker-0\t", "worker-1\t", "worker-2\t"} {
@@ -748,7 +748,7 @@ func TestWatchRestarts(t *testing.T) {
 
 func TestCtlLogsStatusJSON(t *testing.T) {
 	f := newFixture(t, map[string]string{"svc": "exec: [sh, -c, 'echo one; echo two; echo three; exec sleep 30']\n"})
-	os.WriteFile(filepath.Join(f.dir, "ct-init.yaml"), []byte("log_prefix: false\n"), 0o644)
+	os.WriteFile(filepath.Join(f.dir, "ct.yaml"), []byte("log_prefix: false\n"), 0o644)
 	c, se := f.startMain()
 	waitFor(t, "three lines", func() bool { _, out := f.ctl("ctl", "logs", "svc"); return strings.Count(out, "\n") == 3 })
 	if n, out := f.ctl("ctl", "logs", "svc", "2"); n != 0 || out != "two\nthree\n" {

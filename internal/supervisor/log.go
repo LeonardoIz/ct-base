@@ -10,8 +10,8 @@ import (
 	"unsafe"
 )
 
-// logger writes ct-init's own messages and wrapped service output, as text
-// ("ct-init: msg", "[svc] line") or as one JSON object per line.
+// logger writes ct's own messages and wrapped service output, as text
+// ("ct: msg", "[svc] line") or as one JSON object per line.
 type logger struct {
 	json   bool
 	prefix bool // text: "[svc] " before service lines
@@ -31,8 +31,8 @@ func (l *logger) write(w *os.File, source, level, msg string) {
 		b = append(b, `,"msg":`...)
 		b = appendJSONString(b, msg)
 		b = append(b, "}\n"...)
-	case source == "ct-init":
-		b = append(append(append(b, "ct-init: "...), msg...), '\n')
+	case source == "ct":
+		b = append(append(append(b, "ct: "...), msg...), '\n')
 	case !l.prefix:
 		b = append(append(b, msg...), '\n')
 	default:

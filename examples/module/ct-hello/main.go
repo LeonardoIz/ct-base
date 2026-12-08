@@ -1,11 +1,11 @@
-// A ct-init build with the hello module compiled in. Outside this repo, the same main.go
+// A ct build with the hello module compiled in. Outside this repo, the same main.go
 // in your own module plus `go get github.com/LeonardoIz/ct-base@<version> <your module>`.
 package main
 
 import (
-	"github.com/LeonardoIz/ct-base/ctinit"
+	"github.com/LeonardoIz/ct-base/ct"
 
 	_ "github.com/LeonardoIz/ct-base/examples/module/hello"
 )
 
-func main() { ctinit.Main() }
+func main() { ct.Main() }

@@ -1,6 +1,6 @@
-# ct-init as tini
+# ct as tini
 
-Without services, ct-init only runs the `CMD`: it reaps zombies, forwards signals and exits with the
+Without services, ct only runs the `CMD`: it reaps zombies, forwards signals and exits with the
 command's exit code.
 
 ```sh
@@ -12,6 +12,6 @@ docker run -d --name tini-demo ct-tini && time docker stop tini-demo   # stops a
 To use it in an image that is not ct-base, copy the binary:
 
 ```dockerfile
-COPY --from=ghcr.io/leonardoiz/ct-init:0.1 /ct-init /usr/bin/ct-init
-ENTRYPOINT ["/usr/bin/ct-init"]
+COPY --from=ghcr.io/leonardoiz/ct:0.2 /ct /usr/bin/ct
+ENTRYPOINT ["/usr/bin/ct"]
 ```
