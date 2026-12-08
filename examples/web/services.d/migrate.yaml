@@ -1,0 +1,4 @@
+# Oneshot: runs once before its dependents; if it fails, the container stops.
+type: oneshot
+exec: [/app/server, migrate]
+user: app

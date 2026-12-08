@@ -1,0 +1,3 @@
+#!/bin/sh
+# Init hook shipped by the mod: runs as ct-init's user (root) before any service starts.
+echo "mod heartbeat loaded"

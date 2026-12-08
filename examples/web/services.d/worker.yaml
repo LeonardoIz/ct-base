@@ -1,0 +1,9 @@
+# Queue workers: 4 instances (worker-0..worker-3, each with CT_INSTANCE), off with WITH_WORKERS=false.
+# They wait for a database in another container and give up if they crash in a loop.
+exec: [/app/worker]
+user: app
+enabled: ${WITH_WORKERS:-true}
+replicas: 4
+wait: ["tcp:db:5432"]
+restart: on-failure
+restart_limit: 5/1m

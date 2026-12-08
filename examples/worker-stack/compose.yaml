@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+
+  app:
+    build: .
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD_FILE: /run/secrets/db_password   # ct-init turns it into PGPASSWORD
+      WITH_WORKERS: "true"
+      TZ: Europe/Madrid
+    secrets: [db_password]
+    stop_grace_period: 30s
+
+secrets:
+  db_password:
+    file: ./db_password.txt

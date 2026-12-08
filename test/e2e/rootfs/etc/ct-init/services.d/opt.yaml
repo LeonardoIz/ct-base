@@ -1,0 +1,3 @@
+# Off unless WITH_OPT=true.
+enabled: ${WITH_OPT:-false}
+exec: [testsvc, sleep]

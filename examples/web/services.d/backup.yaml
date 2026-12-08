@@ -1,0 +1,5 @@
+# Nightly job at 03:30 ($TZ). `ct-init ctl start backup` runs it right away.
+type: cron
+schedule: "30 3 * * *"
+exec: [/app/server, backup, --to, /data/backups]
+user: app

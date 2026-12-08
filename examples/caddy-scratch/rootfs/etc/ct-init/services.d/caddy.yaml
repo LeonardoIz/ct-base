@@ -1,0 +1,16 @@
+# Runs as nonroot (uid 65532) but may still bind port 80: only NET_BIND_SERVICE is kept.
+exec: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+user: nonroot
+caps: [NET_BIND_SERVICE]
+no_new_privs: true
+rlimits: {nofile: "65536"}
+dirs:
+  - {path: /data, mode: "0700"}
+  - {path: /config, mode: "0700"}
+ready: {http: "http://127.0.0.1/healthz"}
+live: {tcp: "127.0.0.1:80", interval: 15s}
+restart: always
+restart_limit: 5/1m
+critical: true
+watch: [/etc/caddy/Caddyfile]
+on_change: restart

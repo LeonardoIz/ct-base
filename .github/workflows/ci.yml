@@ -1,0 +1,137 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+# Actions are pinned by commit SHA (tag in the comment); Dependabot updates both.
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go tool staticcheck ./...
+      - run: go test -race ./...
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless cosign signing
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [ct-init, ct-base-scratch, ct-base-distroless, ct-base-alpine, ct-base-debian]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/leonardoiz/${{ matrix.target }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=edge,branch=main
+            type=sha
+            type=ref,event=pr
+
+      # ct-init: the binary image is just smoke-tested. ct-base-*: the "e2e" target (base
+      # image + testsvc) runs test/e2e/run.sh. Both on amd64 and, through QEMU, on arm64.
+      - name: Build test image (amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          target: ${{ matrix.target == 'ct-init' && 'ct-init' || 'e2e' }}
+          platforms: linux/amd64
+          load: true
+          tags: test:amd64
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            BASE=${{ matrix.target }}
+          cache-from: type=gha,scope=${{ matrix.target }}
+      - name: Build test image (arm64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          target: ${{ matrix.target == 'ct-init' && 'ct-init' || 'e2e' }}
+          platforms: linux/arm64
+          load: true
+          tags: test:arm64
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            BASE=${{ matrix.target }}
+          cache-from: type=gha,scope=${{ matrix.target }}
+      - name: Test (amd64, arm64)
+        run: |
+          for arch in amd64 arm64; do
+            if [ "${{ matrix.target }}" = ct-init ]; then
+              docker run --rm --platform linux/$arch test:$arch --version
+            else
+              test/e2e/run.sh test:$arch --platform linux/$arch
+            fi
+          done
+      # Scan the image that gets published, not the e2e one (which adds testsvc).
+      - name: Build image to scan (amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          load: true
+          tags: scan:amd64
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.target }}
+      - name: Vulnerability scan (fixable high/critical fail the build)
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: scan:amd64
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+
+      - name: Build and push (amd64, arm64)
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          target: ${{ matrix.target }}
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+          provenance: mode=max
+          sbom: true
+      - name: Check published platforms
+        if: github.event_name != 'pull_request'
+        run: |
+          platforms=$(docker buildx imagetools inspect "ghcr.io/leonardoiz/${{ matrix.target }}@${{ steps.push.outputs.digest }}" \
+            --format '{{json .Manifest}}' | jq -r '.manifests[].platform | "\(.os)/\(.architecture)"')
+          echo "$platforms"
+          grep -qx linux/amd64 <<<"$platforms" && grep -qx linux/arm64 <<<"$platforms"
+
+      # Keyless signatures are recorded in the public Rekor log, which would reveal the repo
+      # name and digests, so they only run once the repository is public.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: github.event_name != 'pull_request' && !github.event.repository.private
+      - name: Sign (cosign keyless)
+        if: github.event_name != 'pull_request' && !github.event.repository.private
+        run: cosign sign --yes "ghcr.io/leonardoiz/${{ matrix.target }}@${{ steps.push.outputs.digest }}"

@@ -1,0 +1,11 @@
+# Toolkit features: replicas, dirs, templates, wait, pre_stop, watch and file logs.
+exec: [testsvc, sleep]
+user: app
+replicas: 2
+env: {GREETING: hola}
+dirs: [{path: /data/kit, mode: "0750", recursive: true}]
+templates: [{src: /etc/kit.conf.tmpl, dst: /run/kit/kit.conf, mode: "0600"}]
+wait: ["http://127.0.0.1:8080/health"]
+pre_stop: [testsvc, append, /tmp/prestop]
+watch: [/tmp/kit-reload]
+logs: [/tmp/kit.log]

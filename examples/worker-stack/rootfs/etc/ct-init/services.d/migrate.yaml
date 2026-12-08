@@ -1,0 +1,13 @@
+# Runs once, after the database in the other container is reachable. If it fails, the
+# container stops with its exit code. An open port does not mean PostgreSQL accepts queries
+# yet (it may still be starting up), so the command also waits for pg_isready.
+type: oneshot
+user: app
+wait: ["tcp:db:5432"]
+wait_timeout: 2m
+exec:
+  - sh
+  - -c
+  - |
+    until pg_isready -q; do sleep 1; done
+    exec psql -v ON_ERROR_STOP=1 -c "CREATE TABLE IF NOT EXISTS jobs (id serial PRIMARY KEY, worker int NOT NULL, done_at timestamptz NOT NULL DEFAULT now())"

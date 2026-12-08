@@ -1,0 +1,10 @@
+# nginx: starts once php-fpm accepts connections. Its site config is rendered from a
+# template ($uri and friends stay untouched; only ${VAR} is replaced).
+exec: [nginx, -g, "daemon off;"]
+depends: [php-fpm]
+templates: [{src: /etc/nginx/templates/default.conf.tmpl, dst: /etc/nginx/http.d/default.conf}]
+ready: {http: "http://127.0.0.1:8080/healthz"}
+live: {http: "http://127.0.0.1:8080/healthz", interval: 30s}
+restart: always
+stop_signal: SIGQUIT   # graceful: finish in-flight requests
+logs: [/var/log/nginx/*.log]   # show nginx's log files in `docker logs`

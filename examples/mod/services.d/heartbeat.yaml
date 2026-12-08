@@ -1,0 +1,4 @@
+# Service added by the mod: prints a line every minute and is restarted if it dies.
+exec: [sh, -c, "while sleep 60; do echo alive; done"]
+user: app
+restart: always

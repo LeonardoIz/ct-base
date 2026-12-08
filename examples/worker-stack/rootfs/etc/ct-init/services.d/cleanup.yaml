@@ -1,0 +1,5 @@
+# Every 5 minutes ($TZ): keep the last hour of jobs. `ct-init ctl start cleanup` runs it now.
+type: cron
+schedule: "*/5 * * * *"
+user: app
+exec: [psql, -c, "DELETE FROM jobs WHERE done_at < now() - interval '1 hour'"]

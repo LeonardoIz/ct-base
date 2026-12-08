@@ -1,0 +1,33 @@
+# Long-running service: starts after "migrate", counts as ready once it answers over HTTP,
+# is restarted when it stops answering, and stops the container if it dies.
+exec: [/app/server, --port, "80"]
+user: app
+depends: [migrate]
+ready:
+  http: http://127.0.0.1/health
+  timeout: 30s
+live:
+  http: http://127.0.0.1/health
+  interval: 15s
+  failures: 3
+restart: never
+critical: true
+stop_signal: SIGTERM
+stop_timeout: 15s
+# Drain connections before SIGTERM.
+pre_stop: [/app/server, --drain]
+# Hardening: may bind low ports, cannot gain privileges.
+caps: [NET_BIND_SERVICE]
+no_new_privs: true
+rlimits:
+  nofile: "65536"
+env:
+  LOG_LEVEL: info
+# Prepare the volume and the config before the first start.
+dirs: [{path: /data, mode: "0750", recursive: true}]
+templates: [{src: /etc/app/server.conf.tmpl, dst: /run/app/server.conf, mode: "0600"}]
+# Reload when the mounted certificate is renewed.
+watch: [/certs/*.pem]
+on_change: SIGHUP
+# The app writes its access log to a file; show it in `docker logs`.
+logs: [/var/log/app/access.log]

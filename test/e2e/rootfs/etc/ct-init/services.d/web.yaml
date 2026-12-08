@@ -1,0 +1,6 @@
+exec: [testsvc, serve, ":8080"]
+user: app
+depends: [init]
+ready: {http: "http://127.0.0.1:8080/health"}
+live: {http: "http://127.0.0.1:8080/health", interval: 1s}
+restart: on-failure

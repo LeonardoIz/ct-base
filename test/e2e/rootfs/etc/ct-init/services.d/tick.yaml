@@ -1,0 +1,3 @@
+type: cron
+schedule: "@every 1s"
+exec: [testsvc, append, /tmp/ticks]

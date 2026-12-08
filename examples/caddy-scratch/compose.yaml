@@ -1,0 +1,10 @@
+services:
+  caddy:
+    build: .
+    ports: ["8080:80"]
+    volumes:
+      - data:/data
+      # Edit Caddyfile on the host: ct-init notices and restarts caddy.
+      - ./rootfs/etc/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+volumes:
+  data:

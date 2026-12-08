@@ -1,0 +1,2 @@
+log_format: json   # one JSON object per line, for log collectors
+shutdown_timeout: 15s

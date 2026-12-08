@@ -1,0 +1,11 @@
+# Three workers (worker-0, worker-1, worker-2), each with its own CT_INSTANCE.
+# Turn them off with WITH_WORKERS=false or CT_INIT_DISABLE=worker.
+enabled: ${WITH_WORKERS:-true}
+replicas: 3
+user: app
+depends: [migrate]
+exec: [sh, -c, 'while :; do psql -qAt -c "INSERT INTO jobs (worker) VALUES ($CT_INSTANCE) RETURNING id" | sed "s/^/job /"; sleep 5; done']
+restart: on-failure
+restart_limit: 5/1m          # a crash loop marks it failed instead of retrying forever
+pre_stop: [sh, -c, 'echo "worker $CT_INSTANCE draining"']
+live: {exec: [pg_isready, -q], interval: 30s}
