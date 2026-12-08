@@ -34,7 +34,7 @@ The scratch and distroless images also have `root`, `nonroot` (65532) and `nobod
 | `sha-<commit>` | a specific commit |
 
 Pin production images by digest (`image@sha256:…`) or by `X.Y.Z`. Release images are signed with cosign
-(keyless, GitHub OIDC):
+(keyless, GitHub OIDC). Verifying needs cosign 3 or later; cosign 2 does not find the signatures:
 
 ```sh
 cosign verify ghcr.io/leonardoiz/ct-base-alpine:0.1.0 \

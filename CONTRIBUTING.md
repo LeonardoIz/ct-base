@@ -50,7 +50,7 @@ make build                 # static ct-init in dist/
 1. `go vet`, `staticcheck` and `go test -race`.
 2. For each image: the e2e test on amd64 and arm64, a Grype scan (fixable high/critical vulnerabilities fail
    the build), then a multi-arch push to GHCR with SBOM and provenance (not for pull requests).
-3. Keyless cosign signatures once the repository is public (signatures are recorded in the public Rekor log).
+3. Keyless cosign signatures (cosign 3, recorded in the public Rekor log).
 
 Base images and actions are pinned by digest/SHA and updated by Dependabot.
 
