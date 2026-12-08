@@ -128,10 +128,8 @@ jobs:
           echo "$platforms"
           grep -qx linux/amd64 <<<"$platforms" && grep -qx linux/arm64 <<<"$platforms"
 
-      # Keyless signatures are recorded in the public Rekor log, which would reveal the repo
-      # name and digests, so they only run once the repository is public.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        if: github.event_name != 'pull_request' && !github.event.repository.private
+        if: github.event_name != 'pull_request'
       - name: Sign (cosign keyless)
-        if: github.event_name != 'pull_request' && !github.event.repository.private
+        if: github.event_name != 'pull_request'
         run: cosign sign --yes "ghcr.io/leonardoiz/${{ matrix.target }}@${{ steps.push.outputs.digest }}"
