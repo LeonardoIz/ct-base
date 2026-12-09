@@ -141,6 +141,17 @@ func TestNewFieldErrors(t *testing.T) {
 		"bad enabled":       {"exec: [/a]\nenabled: maybe\n", "not a boolean"},
 		"negative stop":     {"exec: [/a]\nstop_timeout: -1s\n", "negative"},
 		"negative interval": {"exec: [/a]\nlive: {tcp: ':1', interval: -1s}\n", "negative"},
+		"socket no name":    {"exec: [/a]\nsockets: [{listen: 'tcp::80'}]\n", "name"},
+		"socket twice":      {"exec: [/a]\nsockets: [{name: x, listen: 'tcp::80'}, {name: x, listen: 'tcp::81'}]\n", "repeated"},
+		"socket colon name": {"exec: [/a]\nsockets: [{name: 'a:b', listen: 'tcp::80'}]\n", "invalid"},
+		"socket bad scheme": {"exec: [/a]\nsockets: [{name: x, listen: 'sctp::80'}]\n", "must be tcp:"},
+		"socket no port":    {"exec: [/a]\nsockets: [{name: x, listen: 'tcp:0.0.0.0'}]\n", "must look like"},
+		"socket port 0":     {"exec: [/a]\nsockets: [{name: x, listen: 'udp:[::]:0'}]\n", "must look like"},
+		"unix relative":     {"exec: [/a]\nsockets: [{name: x, listen: 'unix:a.sock'}]\n", "absolute"},
+		"unix reuseport":    {"exec: [/a]\nsockets: [{name: x, listen: 'unix:/a.sock', reuseport: true}]\n", "reuseport"},
+		"tcp mode":          {"exec: [/a]\nsockets: [{name: x, listen: 'tcp::80', mode: '0600'}]\n", "only for unix"},
+		"negative delay":    {"exec: [/a]\nrestart_delay: -1s\n", "negative"},
+		"oneshot delay":     {"type: oneshot\nexec: [/a]\nrestart_delay: 1s\n", "only for longrun"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

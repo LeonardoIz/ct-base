@@ -6,7 +6,8 @@ img=$1; shift
 name=ct-e2e-$$
 fail() { echo "FAIL: $*"; docker logs "$name" 2>&1 | tail -40; exit 1; }
 secret=$(mktemp); echo s3cret >"$secret"; chmod 644 "$secret"
-trap 'docker rm -f "$name" "$name-rootless" >/dev/null 2>&1 || true; rm -f "$secret"' EXIT
+loadlog=$(mktemp)
+trap 'docker rm -f "$name" "$name-rootless" >/dev/null 2>&1 || true; rm -f "$secret" "$loadlog"' EXIT
 ex() { docker exec "$name" "$@"; }
 state() { ex ct ctl status | awk -v s="$1" '$1==s{print $2}'; }
 pidof_svc() { ex ct ctl status | awk -v s="$1" '$1==s{print $3}'; }
@@ -18,11 +19,13 @@ retry() { # retry N CMD...: run CMD every 0.2s until it succeeds, N times at mos
 healthy() { [ "$(docker inspect -f '{{.State.Health.Status}}' "$1")" = healthy ]; }
 is_state() { [ "$(state "$1")" = "$2" ]; }
 
-docker run -d --name "$name" "$@" -e PUID=1234 -e PGID=2345 -e UMASK=027 --health-interval=1s \
+# Docker lets anyone bind ports < 1024 by default; restore the kernel default so the
+# NET_BIND_SERVICE and socket tests prove something.
+docker run -d --name "$name" "$@" --sysctl net.ipv4.ip_unprivileged_port_start=1024 -e PUID=1234 -e PGID=2345 -e UMASK=027 --health-interval=1s \
   -v "$secret:/run/secrets/kit_secret:ro" -e KIT_SECRET_FILE=/run/secrets/kit_secret "$img" >/dev/null
 retry 100 healthy "$name" || fail "Docker HEALTHCHECK never healthy"
 [ "$(ex ct health)" = ok ] || fail "ct health"
-for s in init:done web:ready priv:ready kit-0:ready kit-1:ready main:ready; do
+for s in init:done web:ready priv:ready sock:ready kit-0:ready kit-1:ready main:ready; do
   is_state "${s%%:*}" "${s#*:}" || fail "state of ${s%%:*}: $(ex ct ctl status)"
 done
 
@@ -37,6 +40,22 @@ st=$(ex testsvc cat /tmp/priv-status)
 for want in "Uid 1234" "CapEff 0000000000000400" "CapBnd 0000000000000400" "CapAmb 0000000000000400" "NoNewPrivs 1" "nofile 4242 4242"; do
   grep -qx "$want" <<<"$st" || fail "priv status missing '$want': $st"
 done
+
+# sockets: sock runs as uid 1234 without capabilities on port 443 (tcp and udp), opened by ct
+st=$(ex testsvc cat /tmp/sock-status)
+for want in "Uid 1234" "CapEff 0000000000000000" "CapBnd 0000000000000000"; do
+  grep -qx "$want" <<<"$st" || fail "sock status missing '$want': $st"
+done
+[ "$(ex testsvc udp 127.0.0.1:443 hi)" = "echo hi" ] || fail "udp socket"
+grep -qx $'sock\tready\t[0-9]*\thttp=tcp:\\[::\\]:443,h3=udp:\\[::\\]:443' <<<"$(ex ct ctl status)" || fail "status sockets: $(ex ct ctl status)"
+# SIGKILL under continuous load: new connections wait in the kernel queue, none is refused
+sockpid=$(pidof_svc sock)
+docker exec "$name" testsvc load http://127.0.0.1:443/health 4s 8 >"$loadlog" 2>&1 & load=$!
+sleep 1
+ex ct ctl signal sock KILL >/dev/null
+wait "$load" || fail "requests failed while sock was killed: $(cat "$loadlog")"
+p=$(pidof_svc sock); [ "$p" != 0 ] && [ "$p" != "$sockpid" ] || fail "sock was not restarted"
+echo "load during SIGKILL: $(cat "$loadlog")"
 
 # cron
 retry 50 sh -c "[ \$(docker exec $name testsvc cat /tmp/ticks | wc -l) -ge 2 ]" || fail "cron did not tick twice"

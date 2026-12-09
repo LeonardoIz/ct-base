@@ -72,7 +72,8 @@ They run once per container, not on every restart.
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `restart` | `never` | `never`, `on-failure` or `always`; backoff doubles from 1 s to 30 s and resets after 10 s of uptime |
+| `restart` | `never` | `never`, `on-failure` or `always`; the wait before a restart starts at `restart_delay`, doubles up to 30 s and resets after 10 s of uptime |
+| `restart_delay` | `1s` | wait before the first restart, e.g. `200ms` for a proxy whose [sockets](#sockets) hold connections meanwhile |
 | `restart_limit` | unlimited | `N/duration`, e.g. `5/1m`: more than N restarts within the window marks the service `failed` |
 | `critical` | `false` | when the service ends for good (exits and is not restarted, or hits `restart_limit`), the container stops with its exit code |
 | `stop_signal` | `SIGTERM` | `SIGTERM`, `SIGINT`, `SIGQUIT`, `SIGHUP`, `SIGUSR1`, `SIGUSR2`, `SIGKILL` or `SIGWINCH` |
@@ -91,6 +92,74 @@ A service using any of these starts through [`ct setpriv`](commands.md#setpriv):
 switches user keeping the listed capabilities as *ambient* (so a non-root process really has them), sets
 `no_new_privs` and the limits, then execs the service.
 
+### Sockets
+
+```yaml
+sockets:
+  - {name: http, listen: "tcp:[::]:80"}
+  - {name: https, listen: "tcp:[::]:443", reuseport: true}
+  - {name: h3, listen: "udp:[::]:443"}
+  - {name: admin, listen: "unix:/run/app/admin.sock", mode: "0660"}
+```
+
+ct opens these sockets once, as its own user (root, so ports below 1024 work for a service with
+`user:` and no capabilities), and passes them to every instance of the service with systemd's socket
+activation convention: fd 3, 4… in the order listed, `LISTEN_FDS`, `LISTEN_FDNAMES` (the names,
+`:`-separated) and `LISTEN_PID`. Any program that supports socket activation can use them without
+knowing about ct; for Caddy see [below](#caddy).
+
+The sockets live as long as the container, not the service: while the service is down (crashed,
+restarting, restarted by `live`, or stopped with `ctl stop`) new connections wait in the kernel's queue
+and the next instance accepts them; they are not refused. Only connections the dead process had already
+accepted are lost. In a crash loop the restart wait doubles up to 30 s, and queued clients may time out
+before anyone accepts them; a low `restart_delay` keeps the first restart fast.
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `name` | required | unique within the service, `[a-z0-9][a-z0-9_.-]*` |
+| `listen` | required | `tcp:host:port`, `udp:host:port` or `unix:/path`. `0.0.0.0` is IPv4 only, `[::]` is IPv4 and IPv6; so declare one or the other for a port, not both |
+| `reuseport` | `false` | set `SO_REUSEPORT`, so another process (e.g. the ct of a new container on the host network) can listen on the same port while this one still does. Both sides need it |
+| `mode` | `"0666"` | `unix` only. The socket file belongs to the service `user`; a stale file is replaced |
+
+Replicas share their service's sockets, as does any service that declares the same `listen`. `ctl reload`
+keeps a socket open while some service still declares its `listen`, and closes the rest. The implicit
+main service (the container `CMD`) has no sockets.
+
+A `tcp` probe against one of these sockets always passes, because the kernel accepts the connection
+for the service. Use an `http` or `exec` probe for `ready` and `live`.
+
+#### Caddy
+
+Caddy 2.9 and later accept passed sockets as the network addresses `fd/N` (stream) and `fdgram/N`
+(datagram), where `N` is the socket's fd: 3 for the first in the list. Earlier versions fail with
+`unknown network fd`. Give HTTP/3 its own `udp` socket and split the protocols, or Caddy tries to run
+HTTP/3 on the TCP fd and fails with `network 'fd' cannot handle HTTP/3 connections`. With the three
+sockets `http`, `https`, `h3`, in that order:
+
+```
+http://:80 {
+	bind fd/3
+}
+
+example.com {
+	bind fd/4 {
+		protocols h1 h2
+	}
+	bind fdgram/5 {
+		protocols h3
+	}
+}
+```
+
+In JSON config (embedded Caddy) the same is `"listen": ["fd/4", "fdgram/5"]` with
+`"listen_protocols": [["h1", "h2"], ["h3"]]` on the server. Tested with 2.9.1, 2.10.0, 2.10.2 and 2.11.9;
+see [examples/caddy-scratch](../examples/caddy-scratch). Caddy 2.12 adds `{systemd.listen.<name>}`, which
+reads `LISTEN_FDNAMES` so you can write `bind fd/{systemd.listen.https}` instead of the number.
+
+Official Caddy images before 2.11 give the binary the file capability `cap_net_bind_service=ep`. With
+`caps: []` the kernel then refuses to run it (`ct setpriv: operation not permitted`). Keep
+`caps: [NET_BIND_SERVICE]` or remove the file capability (`setcap -r`) for those versions.
+
 ### Files
 
 | Key | Default | Description |
@@ -99,7 +168,7 @@ switches user keeping the listed capabilities as *ambient* (so a non-root proces
 | `on_change` | `restart` | `restart` or a signal name, e.g. `SIGHUP` to make the service reload |
 | `logs` | | globs of log files to follow; their new lines go to stdout as the service's output. Files present at start are followed from their end, new files from their beginning |
 
-`restart`, `restart_limit`, `ready`, `live`, `replicas`, `pre_stop` and `watch` are only valid for `longrun` services.
+`restart`, `restart_delay`, `restart_limit`, `ready`, `live`, `replicas`, `pre_stop` and `watch` are only valid for `longrun` services.
 
 ## Probes
 

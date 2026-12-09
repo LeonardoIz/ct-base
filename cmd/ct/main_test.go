@@ -382,7 +382,7 @@ func (f *fixture) finish(c *exec.Cmd, se *bytes.Buffer) {
 func (f *fixture) state(svc string) string {
 	_, out := f.ctl("ctl", "status")
 	for _, l := range strings.Split(out, "\n") {
-		if fs := strings.Split(l, "\t"); len(fs) == 3 && fs[0] == svc {
+		if fs := strings.Split(l, "\t"); len(fs) >= 3 && fs[0] == svc {
 			return fs[1]
 		}
 	}
@@ -974,4 +974,102 @@ func TestParallelShutdown(t *testing.T) {
 	if d := time.Since(start); d > 2500*time.Millisecond {
 		t.Fatalf("independent services stopped one after another: %v", d)
 	}
+}
+
+func freePort(t *testing.T) int {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+func TestSockets(t *testing.T) {
+	port := freePort(t)
+	f := newFixture(t, nil)
+	sock := filepath.Join(f.dir, "web.sock")
+	svc := fmt.Sprintf(`exec: [sh, -c, 'test -S /proc/$$/fd/3 && test -S /proc/$$/fd/4 && test -S /proc/$$/fd/5 && echo "$LISTEN_FDS $LISTEN_FDNAMES $LISTEN_PID $$" >> %s/env; exec sleep 30']
+restart: always
+restart_delay: 100ms
+sockets:
+  - {name: http, listen: 'tcp:127.0.0.1:%d'}
+  - {name: h3, listen: 'udp:127.0.0.1:%d'}
+  - {name: admin, listen: 'unix:%s', mode: '0600'}
+`, f.dir, port, port, sock)
+	f.write("services.d/web.yaml", svc)
+	envFile := filepath.Join(f.dir, "env")
+	c, se := f.startMain()
+	waitFile(t, envFile)
+	b, _ := os.ReadFile(envFile)
+	if fs := strings.Fields(string(b)); len(fs) != 4 || fs[0] != "3" || fs[1] != "http:h3:admin" || fs[2] != fs[3] {
+		t.Fatalf("socket env: %q\n%s", b, se)
+	}
+	if fi, err := os.Stat(sock); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("unix socket: %v %v", fi, err)
+	}
+	if _, out := f.ctl("ctl", "status"); !strings.Contains(out, fmt.Sprintf("web\tready\t%s\thttp=tcp:127.0.0.1:%d,", strings.Fields(string(b))[3], port)) {
+		t.Fatalf("status: %q", out)
+	}
+
+	// Stopped, the service's port still accepts connections: they wait in the kernel queue.
+	f.ctl("ctl", "stop", "web")
+	waitFor(t, "web down", func() bool { return f.state("web") == "down" })
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), time.Second)
+	if err != nil {
+		t.Fatalf("dial while down: %v", err)
+	}
+	conn.Close()
+	f.ctl("ctl", "start", "web")
+	waitFor(t, "second instance", func() bool { return lines(envFile) == 2 })
+
+	// restart_delay: a crash comes back well before the default 1s.
+	t0 := time.Now()
+	f.ctl("ctl", "signal", "web", "KILL")
+	waitFor(t, "restart after kill", func() bool { return lines(envFile) == 3 })
+	if d := time.Since(t0); d > 900*time.Millisecond {
+		t.Fatalf("restart took %v with restart_delay 100ms", d)
+	}
+
+	// Reload: an unchanged address stays open, a removed one closes.
+	f.write("services.d/web.yaml", fmt.Sprintf("exec: [sleep, '30']\nsockets: [{name: http, listen: 'tcp:127.0.0.1:%d'}]\n", port))
+	if n, out := f.ctl("ctl", "reload"); n != 0 || !strings.Contains(out, "changed: web") {
+		t.Fatalf("reload: %d %q", n, out)
+	}
+	if l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+		l.Close()
+		t.Fatal("tcp socket closed by reload")
+	}
+	if pc, err := net.ListenPacket("udp", fmt.Sprintf("127.0.0.1:%d", port)); err != nil {
+		t.Fatalf("udp socket still open after reload: %v", err)
+	} else {
+		pc.Close()
+	}
+	if _, err := os.Stat(sock); err == nil {
+		t.Fatal("unix socket file left after reload")
+	}
+	f.finish(c, se)
+}
+
+func TestReusePort(t *testing.T) {
+	port := freePort(t)
+	svc := func(reuse bool) map[string]string {
+		return map[string]string{"web": fmt.Sprintf("exec: [sleep, '30']\nsockets: [{name: http, listen: 'tcp:127.0.0.1:%d', reuseport: %t}]\n", port, reuse)}
+	}
+	a, b := newFixture(t, svc(true)), newFixture(t, svc(true))
+	ca, sa := a.startMain()
+	waitFor(t, "first ct", func() bool { n, _ := a.ctl("health"); return n == 0 })
+	cb, sb := b.startMain()
+	waitFor(t, "second ct on the same port", func() bool { n, _ := b.ctl("health"); return n == 0 })
+	b.finish(cb, sb)
+	a.finish(ca, sa)
+
+	first := newFixture(t, svc(false))
+	c, se := first.startMain()
+	waitFor(t, "first ct without reuseport", func() bool { n, _ := first.ctl("health"); return n == 0 })
+	n, se2 := newFixture(t, svc(false)).run(nil, "true")
+	if n != 1 || !strings.Contains(se2, "address already in use") || !strings.Contains(se2, "reuseport: true") {
+		t.Fatalf("second ct without reuseport: exit %d\n%s", n, se2)
+	}
+	first.finish(c, se)
 }

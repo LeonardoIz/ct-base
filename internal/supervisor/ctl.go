@@ -80,7 +80,11 @@ func (sv *Supervisor) handle(c net.Conn) {
 	case len(f) == 1 && f[0] == "status":
 		var b strings.Builder
 		for _, s := range sv.services() {
-			fmt.Fprintf(&b, "%s\t%s\t%d\n", s.Name, s.getState(), s.pid.Load())
+			fmt.Fprintf(&b, "%s\t%s\t%d", s.Name, s.getState(), s.pid.Load())
+			if len(s.Sockets) > 0 {
+				b.WriteString("\t" + socketList(s.Service))
+			}
+			b.WriteByte('\n')
 		}
 		reply(b.String(), nil)
 	case len(f) == 2 && f[0] == "status" && f[1] == "--json":
@@ -174,7 +178,18 @@ func (sv *Supervisor) statusJSON() string {
 		b = appendJSONString(b, s.Type)
 		b = append(b, `,"state":`...)
 		b = appendJSONString(b, s.getState())
-		b = fmt.Appendf(b, `,"healthy":%t,"pid":%d,"exit_code":%d,"runs":%d}`, s.healthy(), s.pid.Load(), s.code.Load(), s.runs.Load())
+		b = fmt.Appendf(b, `,"healthy":%t,"pid":%d,"exit_code":%d,"runs":%d,"sockets":[`, s.healthy(), s.pid.Load(), s.code.Load(), s.runs.Load())
+		for j, k := range s.Sockets {
+			if j > 0 {
+				b = append(b, ',')
+			}
+			b = append(b, `{"name":`...)
+			b = appendJSONString(b, k.Name)
+			b = append(b, `,"listen":`...)
+			b = appendJSONString(b, k.Listen)
+			b = fmt.Appendf(b, `,"reuseport":%t}`, k.ReusePort)
+		}
+		b = append(b, "]}"...)
 	}
 	return string(append(b, "]\n"...))
 }

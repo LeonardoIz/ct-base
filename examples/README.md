@@ -4,7 +4,7 @@
 | --- | --- |
 | [`nginx-php`](nginx-php) | two cooperating services in one container: php-fpm, then nginx, with templates and log files |
 | [`worker-stack`](worker-stack) | no `CMD`: a migration waiting for another container, worker replicas, a cron job, secrets, JSON logs, a finish hook |
-| [`caddy-scratch`](caddy-scratch) | one hardened service on scratch: non-root with `NET_BIND_SERVICE`, restarted when its config changes |
+| [`caddy-scratch`](caddy-scratch) | one hardened service on scratch: non-root without capabilities, on ports 80/443 (with HTTP/3) that ct opens and keeps open across restarts |
 | [`tini`](tini) | no configuration: ct as a plain init for the `CMD` |
 | [`web`](web/services.d) | service files for a typical web app: migration, hardened web service, workers, nightly cron |
 | [`mod`](mod) | a mod: a scratch image adding a service and an init hook to any ct-base image |
@@ -26,6 +26,7 @@
 | `dirs`, `templates` | nginx-php, caddy-scratch, web |
 | `watch` / `on_change`, `logs` | caddy-scratch, nginx-php, web |
 | `user`, `caps`, `no_new_privs`, `rlimits` | caddy-scratch, web |
+| `sockets`, `restart_delay` | caddy-scratch |
 | `NAME_FILE` secrets, `log_format: json`, finish hooks | worker-stack |
 | `PUID`/`PGID`, `TZ` | nginx-php, worker-stack |
 | `ct check` at build time | nginx-php, worker-stack, caddy-scratch |

@@ -1,7 +1,7 @@
 services:
   caddy:
     build: .
-    ports: ["8080:80"]
+    ports: ["8080:80", "8443:443", "8443:443/udp"]
     volumes:
       - data:/data
       # Edit Caddyfile on the host: ct notices and restarts caddy.

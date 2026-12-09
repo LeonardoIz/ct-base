@@ -29,8 +29,9 @@ type Supervisor struct {
 	log     *logger
 	devnull uintptr
 
-	mu    sync.Mutex // guards procs and serialises spawn against reap/stop
+	mu    sync.Mutex // guards procs and socks, and serialises spawn against reap/stop
 	procs map[int]chan syscall.WaitStatus
+	socks map[string]*os.File // listen address -> socket; lives as long as the container
 
 	smu      sync.RWMutex // guards order and byName, which ctl reload replaces
 	order    []*svc
@@ -106,6 +107,7 @@ func Run(cfg *config.Config, verbose bool) int {
 		verbose: verbose,
 		log:     &logger{json: cfg.LogFormat == "json", prefix: cfg.LogPrefix},
 		procs:   map[int]chan syscall.WaitStatus{},
+		socks:   map[string]*os.File{},
 		byName:  map[string]*svc{},
 		fatal:   make(chan int, len(cfg.Services)+1),
 		idle:    make(chan struct{}, 1),
@@ -144,7 +146,14 @@ func Run(cfg *config.Config, verbose bool) int {
 	}
 	sv.listen()
 
-	code := sv.runHooks("init", sv.sigs, 0)
+	code := 0
+	if err := sv.openSockets(cfg.Services); err != nil {
+		sv.errf("%v", err)
+		code = 1
+	}
+	if code == 0 {
+		code = sv.runHooks("init", sv.sigs, 0)
+	}
 	if code == 0 {
 		code = sv.loop()
 	} else {
@@ -367,7 +376,7 @@ func (sv *Supervisor) run(s *svc) {
 
 // instance runs s, restarting it per policy, until it finishes for good.
 func (sv *Supervisor) instance(s *svc) {
-	backoff := time.Second
+	backoff := s.RestartDelay
 	var restarts []time.Time // for restart_limit
 	for {
 		started := time.Now()
@@ -436,7 +445,7 @@ func (sv *Supervisor) instance(s *svc) {
 			}
 		}
 		if time.Since(started) > 10*time.Second {
-			backoff = time.Second
+			backoff = s.RestartDelay
 		}
 		s.setState("restarting")
 		sv.errf("%s: exited with code %d, restarting in %v", s.Name, code, backoff)
@@ -449,7 +458,7 @@ func (sv *Supervisor) instance(s *svc) {
 		case <-s.ctx.Done():
 			return
 		}
-		backoff = min(backoff*2, 30*time.Second)
+		backoff = min(backoff*2, max(30*time.Second, s.RestartDelay))
 	}
 }
 
@@ -524,9 +533,11 @@ func (sv *Supervisor) exec(s *svc) (int, error) {
 	if err != nil {
 		return 126, err
 	}
+	env = socketEnv(s.Service, env)
 	argv0, argv := "", s.Exec
-	if s.Hardened() {
-		// ct re-executes itself as `setpriv`, which drops privileges and execs the service.
+	if s.Hardened() || len(s.Sockets) > 0 {
+		// ct re-executes itself as `setpriv`, which drops privileges, sets LISTEN_PID to
+		// its own pid (exec keeps it) and execs the service.
 		argv0, argv, cred = "/proc/self/exe", setprivArgv(s.Service, s.Exec), nil
 	} else if argv0, err = lookPath(s.Exec[0], envLookup(env, "PATH")); err != nil {
 		return 127, err
@@ -559,6 +570,9 @@ func (sv *Supervisor) exec(s *svc) (int, error) {
 	}
 	var pid int
 	var ch chan syscall.WaitStatus
+	if err == nil {
+		attr.Files, err = sv.socketFilesLocked(s, attr.Files)
+	}
 	if err == nil {
 		pid, ch, err = sv.spawnLocked(argv0, argv, attr)
 	}

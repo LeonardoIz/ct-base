@@ -26,8 +26,8 @@ ct's own user (root in most containers). Exit code 0 on success, 1 on error.
 
 | Command | Effect |
 | --- | --- |
-| `status` | one line per service: name, state, pid |
-| `status --json` | `[{"name","type","state","healthy","pid","exit_code","runs"}]` |
+| `status` | one tab-separated line per service: name, state, pid and, if it has [sockets](configuration.md#sockets), `name=listen,…` |
+| `status --json` | `[{"name","type","state","healthy","pid","exit_code","runs","sockets":[{"name","listen","reuseport"}]}]` |
 | `logs <svc> [n]` | last `n` (default 100) lines of a service's output |
 | `logs -f <svc> [n]` | the same, then follow new lines until interrupted |
 | `start <svc>` | start a `down`, `exited` or `failed` service, run a finished oneshot again, or run a cron job now |
@@ -116,5 +116,7 @@ ct setpriv --user app --caps NET_BIND_SERVICE --no-new-privs --rlimit nofile=409
 | `--no-new-privs` | set `no_new_privs` |
 | `--rlimit NAME=SOFT[:HARD]` | set a resource limit (`nofile`, `nproc`, `core`, `memlock`…); repeatable |
 
-The supervisor uses it to start services that have `caps`, `no_new_privs` or `rlimits`. It replaces `gosu`
+If `LISTEN_FDS` is set, it sets `LISTEN_PID` to its own pid, which the command keeps after exec, so
+socket activation works through it. The supervisor uses it to start services that have `caps`,
+`no_new_privs`, `rlimits` or `sockets`. It replaces `gosu`
 and `su-exec`. Exits 127 if the command is not found, 126 if privileges cannot be dropped, 2 for usage errors.

@@ -8,18 +8,24 @@
 //	testsvc tz                   print the zone of $TZ (fails without tzdata)
 //	testsvc stat PATH            print "uid:gid:mode" (octal permissions)
 //	testsvc write FILE TEXT      write TEXT and a newline to FILE
+//	testsvc serve-fds STATUS     serve HTTP / UDP echo on the systemd-style inherited sockets
+//	testsvc load URL DUR N       GET URL from N workers for DUR, new connection each; report failures
+//	testsvc udp ADDR MSG         send MSG and print the reply
 //
 // Invoked through a symlink ending in "hook", it writes $CT_EXIT_CODE to /tmp/hook-$CT_PHASE.
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -43,6 +49,24 @@ func main() {
 		go func() { fail("%v", http.Serve(l, nil)) }()
 		fmt.Println("listening on", os.Args[2])
 		waitTerm()
+	case "serve-fds":
+		serveFds()
+	case "load":
+		dur, err := time.ParseDuration(os.Args[3])
+		must(err)
+		n, err := strconv.Atoi(os.Args[4])
+		must(err)
+		load(os.Args[2], dur, n)
+	case "udp":
+		c, err := net.Dial("udp", os.Args[2])
+		must(err)
+		c.SetDeadline(time.Now().Add(3 * time.Second))
+		_, err = c.Write([]byte(os.Args[3]))
+		must(err)
+		b := make([]byte, 512)
+		n, err := c.Read(b)
+		must(err)
+		fmt.Println(string(b[:n]))
 	case "sleep":
 		fmt.Println("main started")
 		waitTerm()
@@ -73,6 +97,82 @@ func main() {
 		os.Stdout.Write(b)
 	default:
 		fail("unknown mode %q", os.Args[1])
+	}
+}
+
+// serveFds serves the sockets ct passed (fd 3 on): HTTP on stream sockets, echo on datagram ones.
+func serveFds() {
+	if os.Getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) {
+		fail("LISTEN_PID=%q, pid %d", os.Getenv("LISTEN_PID"), os.Getpid())
+	}
+	n, _ := strconv.Atoi(os.Getenv("LISTEN_FDS"))
+	names := strings.Split(os.Getenv("LISTEN_FDNAMES"), ":")
+	if n == 0 || len(names) != n {
+		fail("LISTEN_FDS=%q LISTEN_FDNAMES=%q", os.Getenv("LISTEN_FDS"), os.Getenv("LISTEN_FDNAMES"))
+	}
+	http.HandleFunc("/health", func(http.ResponseWriter, *http.Request) {})
+	for i := range n {
+		f := os.NewFile(uintptr(3+i), names[i])
+		if typ, _ := syscall.GetsockoptInt(3+i, syscall.SOL_SOCKET, syscall.SO_TYPE); typ == syscall.SOCK_DGRAM {
+			pc, err := net.FilePacketConn(f)
+			must(err)
+			go func() {
+				b := make([]byte, 512)
+				for {
+					n, addr, err := pc.ReadFrom(b)
+					must(err)
+					pc.WriteTo(append([]byte("echo "), b[:n]...), addr)
+				}
+			}()
+			continue
+		}
+		l, err := net.FileListener(f)
+		must(err)
+		go func() { fail("%v", http.Serve(l, nil)) }()
+	}
+	must(os.WriteFile(os.Args[2], status(), 0o644))
+	fmt.Println("serving", os.Getenv("LISTEN_FDNAMES"))
+	waitTerm()
+}
+
+// load sends GETs from n workers for dur, one connection per request, and fails if any
+// was refused or more failed than could have been in flight in a process that died.
+func load(url string, dur time.Duration, n int) {
+	tr := &http.Transport{DisableKeepAlives: true}
+	cl := &http.Client{Transport: tr, Timeout: 15 * time.Second}
+	var mu sync.Mutex
+	var ok, refused, other int
+	var errs []string
+	var wg sync.WaitGroup
+	end := time.Now().Add(dur)
+	for range n {
+		wg.Go(func() {
+			for time.Now().Before(end) {
+				resp, err := cl.Get(url)
+				if err == nil {
+					resp.Body.Close()
+					if resp.StatusCode != 200 {
+						err = fmt.Errorf("status %d", resp.StatusCode)
+					}
+				}
+				mu.Lock()
+				switch {
+				case err == nil:
+					ok++
+				case errors.Is(err, syscall.ECONNREFUSED):
+					refused++
+				default:
+					other++
+					errs = append(errs, err.Error())
+				}
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	fmt.Printf("ok=%d refused=%d failed=%d %v\n", ok, refused, other, errs)
+	if refused > 0 || other > n || ok == 0 {
+		os.Exit(1)
 	}
 }
 

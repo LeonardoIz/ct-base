@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -64,6 +65,8 @@ type Service struct {
 	Watch        []string      `yaml:"watch"`
 	OnChange     string        `yaml:"on_change"` // restart | SIG...
 	Logs         []string      `yaml:"logs"`      // globs of log files to follow
+	Sockets      []Socket      `yaml:"sockets"`
+	RestartDelay time.Duration `yaml:"restart_delay"` // first restart wait; doubles up to 30s
 
 	Cron        *cron.Schedule `yaml:"-"`
 	WaitProbes  []*Probe       `yaml:"-"`
@@ -81,6 +84,16 @@ type Dir struct {
 	Owner     string      `yaml:"owner"` // user[:group]; default the service user
 	Mode      string      `yaml:"mode"`  // octal, e.g. "0750"
 	Recursive bool        `yaml:"recursive"`
+	ModeBits  os.FileMode `yaml:"-"`
+}
+
+// Socket is a listening socket that ct opens once and passes to every instance of the
+// service, systemd style (LISTEN_FDS, LISTEN_FDNAMES, LISTEN_PID).
+type Socket struct {
+	Name      string      `yaml:"name"`
+	Listen    string      `yaml:"listen"`    // tcp:host:port | udp:host:port | unix:/path
+	ReusePort bool        `yaml:"reuseport"` // SO_REUSEPORT, to share the port with another process
+	Mode      string      `yaml:"mode"`      // unix only; octal, default 0666
 	ModeBits  os.FileMode `yaml:"-"`
 }
 
@@ -355,11 +368,20 @@ func (s *Service) validateExtras() error {
 			return fmt.Errorf("templates: %s: %w", t.Dst, err)
 		}
 	}
-	longrunOnly := map[string]bool{"restart_limit": s.RestartLimit != "", "pre_stop": len(s.PreStop) > 0, "watch": len(s.Watch) > 0}
+	if err := s.validateSockets(); err != nil {
+		return err
+	}
+	longrunOnly := map[string]bool{"restart_limit": s.RestartLimit != "", "pre_stop": len(s.PreStop) > 0, "watch": len(s.Watch) > 0, "restart_delay": s.RestartDelay != 0}
 	for k, set := range longrunOnly {
 		if set && s.Type != "longrun" {
 			return fmt.Errorf("%s is only for longrun services", k)
 		}
+	}
+	if s.RestartDelay < 0 {
+		return fmt.Errorf("restart_delay cannot be negative")
+	}
+	if s.RestartDelay == 0 && s.Type == "longrun" {
+		s.RestartDelay = time.Second
 	}
 	if s.RestartLimit != "" {
 		n, d, ok := strings.Cut(s.RestartLimit, "/")
@@ -382,6 +404,39 @@ func (s *Service) validateExtras() error {
 	for _, g := range append(slices.Clone(s.Logs), s.Watch...) {
 		if _, err := filepath.Match(g, ""); err != nil || !filepath.IsAbs(g) {
 			return fmt.Errorf("bad path or pattern %q", g)
+		}
+	}
+	return nil
+}
+
+func (s *Service) validateSockets() error {
+	seen := map[string]bool{}
+	for i := range s.Sockets {
+		k := &s.Sockets[i]
+		if !nameRe.MatchString(k.Name) || seen[k.Name] {
+			return fmt.Errorf("sockets: name %q is missing, invalid or repeated", k.Name)
+		}
+		seen[k.Name] = true
+		network, addr, _ := strings.Cut(k.Listen, ":")
+		switch network {
+		case "tcp", "udp":
+			_, port, err := net.SplitHostPort(addr)
+			if n, perr := strconv.Atoi(port); err != nil || perr != nil || n < 1 || n > 65535 {
+				return fmt.Errorf("sockets: %s: listen %q must look like %s:[::]:443 or %s:0.0.0.0:80", k.Name, k.Listen, network, network)
+			}
+			if k.Mode != "" {
+				return fmt.Errorf("sockets: %s: mode is only for unix sockets", k.Name)
+			}
+		case "unix":
+			if !filepath.IsAbs(addr) || k.ReusePort {
+				return fmt.Errorf("sockets: %s: unix needs an absolute path and takes no reuseport", k.Name)
+			}
+			var err error
+			if k.ModeBits, err = parseMode(k.Mode, 0o666); err != nil {
+				return fmt.Errorf("sockets: %s: %w", k.Name, err)
+			}
+		default:
+			return fmt.Errorf("sockets: %s: listen %q must be tcp:host:port, udp:host:port or unix:/path", k.Name, k.Listen)
 		}
 	}
 	return nil

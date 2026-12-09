@@ -1,15 +1,23 @@
-# Runs as nonroot (uid 65532) but may still bind port 80: only NET_BIND_SERVICE is kept.
+# Runs as nonroot (uid 65532) with no capabilities: ct opens ports 80 and 443 (tcp, and udp
+# for HTTP/3) as root and passes them in. They stay open across restarts, so new connections
+# wait for the next caddy instead of being refused. The Caddyfile binds them as fd/3..fdgram/5.
 exec: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
 user: nonroot
-caps: [NET_BIND_SERVICE]
+caps: []
 no_new_privs: true
 rlimits: {nofile: "65536"}
 dirs:
   - {path: /data, mode: "0700"}
   - {path: /config, mode: "0700"}
+sockets:
+  - {name: http, listen: "tcp:[::]:80"}
+  - {name: https, listen: "tcp:[::]:443"}
+  - {name: h3, listen: "udp:[::]:443"}
+# http, not tcp: a tcp probe against a socket ct holds always succeeds.
 ready: {http: "http://127.0.0.1/healthz"}
-live: {tcp: "127.0.0.1:80", interval: 15s}
+live: {http: "http://127.0.0.1/healthz", interval: 15s}
 restart: always
+restart_delay: 250ms
 restart_limit: 5/1m
 critical: true
 watch: [/etc/caddy/Caddyfile]

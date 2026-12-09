@@ -5,7 +5,19 @@ and versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `sockets:` per service: ct opens TCP, UDP and unix listening sockets and passes them to the service
+  with systemd's socket activation convention (`LISTEN_FDS`, `LISTEN_FDNAMES`, `LISTEN_PID`). They stay
+  open while the service crashes or restarts, so new connections wait instead of being refused, and ports
+  below 1024 work for services without privileges. `reuseport: true` lets another process (such as a new
+  container on the host network) listen on the same port. Works with Caddy 2.9+ (`bind fd/N`, `fdgram/N`).
+- `restart_delay`: the wait before the first restart, previously fixed at 1 s.
+- `ctl status` and `ctl status --json` list each service's sockets.
+
 ### Changed
+
+- The `caddy-scratch` example gets its ports from ct (HTTP, HTTPS and HTTP/3) and runs without capabilities.
 
 - A new `edge` build deletes the previous one right away, instead of a week later.
 

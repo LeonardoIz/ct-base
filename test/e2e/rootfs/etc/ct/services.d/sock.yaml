@@ -1,0 +1,11 @@
+# Sockets: ct opens 443 (tcp and udp) as root and passes them to a service with no
+# capabilities; run.sh kills it under load and expects no refused connection.
+exec: [testsvc, serve-fds, /tmp/sock-status]
+user: app
+caps: []
+restart: always
+restart_delay: 200ms
+sockets:
+  - {name: http, listen: "tcp:[::]:443"}
+  - {name: h3, listen: "udp:[::]:443"}
+ready: {http: "http://127.0.0.1:443/health"}

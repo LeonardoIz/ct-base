@@ -19,6 +19,8 @@ one declarative YAML file per service and no shell scripts:
 - **Operations:** `health` for `HEALTHCHECK`, a control socket (`status`, `logs -f`, `restart`, `reload`…),
   `run` to execute commands as a service would.
 - **Hardening:** per-service user, capabilities, `no_new_privs` and resource limits.
+- **Sockets:** ct opens listening sockets and passes them in (systemd socket activation), so ports stay
+  open while a service restarts and privileged ports need no privileges.
 - **Extensible:** hooks, *mods* (drop-in images) and compiled-in Go modules.
 
 ## Quick start
@@ -76,7 +78,7 @@ See [docs/images.md](docs/images.md) for users, tags, environment variables and 
 
 | Document | Contents |
 | --- | --- |
-| [Configuration](docs/configuration.md) | `ct.yaml`, service files, probes, lifecycle, states |
+| [Configuration](docs/configuration.md) | `ct.yaml`, service files, sockets, probes, lifecycle, states |
 | [Commands](docs/commands.md) | `health`, `ctl`, `run`, `check`, `wait`, `tmpl`, `setpriv` |
 | [Images](docs/images.md) | variants, tags, users, environment variables |
 | [Extending](docs/extending.md) | hooks, mods, compiled modules, `https://` probes |

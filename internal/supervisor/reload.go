@@ -44,6 +44,10 @@ func (sv *Supervisor) reload() (string, error) {
 	if err := CheckSchemes(cfg); err != nil {
 		return "", err
 	}
+	// New sockets open before anything stops; sockets whose address is unchanged stay open.
+	if err := sv.openSockets(cfg.Services); err != nil {
+		return "", err
+	}
 	ordered, _ := cfg.Order()
 
 	sv.smu.RLock()
@@ -92,6 +96,7 @@ func (sv *Supervisor) reload() (string, error) {
 	sv.smu.Lock()
 	sv.byName, sv.order = byName, order
 	sv.smu.Unlock()
+	sv.closeSockets(cfg.Services)
 	for _, s := range start {
 		sv.setActive(s, true)
 		go sv.run(s)

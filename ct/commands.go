@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -218,7 +220,14 @@ func setpriv(args []string) int {
 		fmt.Fprintf(os.Stderr, "ct setpriv: %v\n", err)
 		return 127
 	}
-	err = priv.Exec(spec, path, cmd, os.Environ())
+	env := os.Environ()
+	if os.Getenv("LISTEN_FDS") != "" {
+		// Socket activation: LISTEN_PID names the process that owns the fds, which is us
+		// and, after exec, the command.
+		env = append(slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "LISTEN_PID=") }),
+			"LISTEN_PID="+strconv.Itoa(os.Getpid()))
+	}
+	err = priv.Exec(spec, path, cmd, env)
 	fmt.Fprintf(os.Stderr, "ct setpriv: %v\n", err)
 	return 126
 }
