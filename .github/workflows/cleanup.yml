@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
     inputs:
       min_age:
-        description: "Only delete builds untagged for at least this many seconds"
-        default: "604800"
+        description: "Skip builds pushed less than this many seconds ago"
+        default: "600"
 
 permissions:
   contents: read
@@ -22,5 +22,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MIN_AGE: ${{ inputs.min_age || '604800' }} # 7 days
+          MIN_AGE: ${{ inputs.min_age || '600' }}
         run: .github/ghcr-cleanup.sh "${{ github.repository_owner }}" ct ct-base-scratch ct-base-distroless ct-base-alpine ct-base-debian

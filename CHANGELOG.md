@@ -3,6 +3,12 @@
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com),
 and versions follow [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+### Changed
+
+- A new `edge` build deletes the previous one right away, instead of a week later.
+
 ## [0.2.1] - 2026-12-09
 
 ### Changed

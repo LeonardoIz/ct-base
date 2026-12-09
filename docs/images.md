@@ -34,8 +34,8 @@ The scratch and distroless images also have `root`, `nonroot` (65532) and `nobod
 
 Releases are immutable: `X.Y.Z` is built once and never replaced, so pinning `X.Y.Z` or its digest
 (`image@sha256:…`) always gives the same image. Fixes, including updates of the underlying Alpine or Debian
-image, ship as a new patch release, which moves `X.Y` and `latest`. `edge` builds are deleted a week after
-`edge` moves on; do not pin them.
+image, ship as a new patch release, which moves `X.Y` and `latest`. A new `edge` build deletes the previous one;
+do not pin `edge` digests.
 
 Release images are signed with cosign (keyless, GitHub OIDC). Verifying needs cosign 3 or later; cosign 2 does not find the signatures:
 
