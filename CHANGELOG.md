@@ -3,7 +3,7 @@
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com),
 and versions follow [semantic versioning](https://semver.org).
 
-## [Unreleased]
+## [0.2.1] - 2026-12-09
 
 ### Changed
 
@@ -55,5 +55,6 @@ First release.
 - Extension points: init/finish hooks, mods, compiled modules (`ctinit` package), and the `modules/https`
   module for `https://` probes.
 
+[0.2.1]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.2.1
 [0.2.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.2.0
 [0.1.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.1.0

@@ -61,7 +61,7 @@ FROM golang:1.27-alpine AS ct
 WORKDIR /src
 COPY main.go .
 RUN go mod init ct-custom \
- && go get github.com/LeonardoIz/ct-base@v0.2.0 example.com/your/module \
+ && go get github.com/LeonardoIz/ct-base@v0.2.1 example.com/your/module \
  && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /ct .
 
 FROM ghcr.io/leonardoiz/ct-base-alpine:0.2
