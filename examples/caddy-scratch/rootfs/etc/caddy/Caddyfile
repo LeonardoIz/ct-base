@@ -2,6 +2,9 @@
 	admin off
 	auto_https disable_redirects
 	skip_install_trust
+	# Without it, an open HTTP/3 connection keeps caddy from exiting until ct's stop_timeout
+	# kills it; meanwhile ct's sockets queue new connections for the next instance.
+	grace_period 3s
 }
 
 # fd/N is the Nth socket in caddy.yaml, counting from 3; fdgram/N for udp (needs caddy >= 2.9).

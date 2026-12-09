@@ -156,6 +156,10 @@ In JSON config (embedded Caddy) the same is `"listen": ["fd/4", "fdgram/5"]` wit
 see [examples/caddy-scratch](../examples/caddy-scratch). Caddy 2.12 adds `{systemd.listen.<name>}`, which
 reads `LISTEN_FDNAMES` so you can write `bind fd/{systemd.listen.https}` instead of the number.
 
+Set Caddy's `grace_period` (e.g. `3s`): with its default unlimited grace period, a client that has used
+HTTP/3 keeps Caddy from exiting on `SIGTERM` until `stop_timeout` runs out (seen with Caddy 2.11.9, with
+or without passed sockets). New connections still wait in the socket queue meanwhile.
+
 Official Caddy images before 2.11 give the binary the file capability `cap_net_bind_service=ep`. With
 `caps: []` the kernel then refuses to run it (`ct setpriv: operation not permitted`). Keep
 `caps: [NET_BIND_SERVICE]` or remove the file capability (`setcap -r`) for those versions.
