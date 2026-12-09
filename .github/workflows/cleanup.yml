@@ -1,0 +1,26 @@
+# Deletes untagged GHCR builds (previous edge builds) with their platform, attestation and
+# signature manifests. Release builds keep their X.Y.Z tag forever and are never deleted.
+# Runs after every publishing CI run, or by hand from the Actions tab.
+name: cleanup
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      min_age:
+        description: "Only delete builds untagged for at least this many seconds"
+        default: "604800"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  ghcr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MIN_AGE: ${{ inputs.min_age || '604800' }} # 7 days
+        run: .github/ghcr-cleanup.sh "${{ github.repository_owner }}" ct ct-base-scratch ct-base-distroless ct-base-alpine ct-base-debian
