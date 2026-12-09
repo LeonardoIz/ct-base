@@ -30,7 +30,12 @@ for p in "$@"; do
     (( now - $(date -d "$created" +%s) < min_age )) && continue
     n=$((n + 1))
     echo "$p: delete $name ${tags:-(untagged)}"
-    [ "${DRY:-0}" = 1 ] || gh api -X DELETE "$api/$id" --silent
+    [ "${DRY:-0}" = 1 ] && continue
+    # The main and tag runs of a release clean up at the same time: one may delete it first.
+    if ! out=$(gh api -X DELETE "$api/$id" --silent 2>&1); then
+      grep -q 'HTTP 404' <<<"$out" || { echo "$out" >&2; exit 1; }
+      echo "$p: $name already deleted"
+    fi
   done <<<"$versions"
   echo "$p: $(wc -l <<<"$versions") versions, kept $(grep -c . <<<"$keep"), deleted $n"
 done
