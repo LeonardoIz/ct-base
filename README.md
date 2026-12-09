@@ -4,7 +4,7 @@ Container base images built around **ct**, a small init system and service super
 One static binary (~3.5 MB, no libc, no shell) that runs as PID 1, supervises one or many services and
 ships the utilities containers usually need. Images for `amd64` and `arm64`.
 
-> **Status:** v0.2.1. The configuration format may still change before 1.0; breaking changes are listed in the [changelog](CHANGELOG.md).
+> **Status:** v0.3.0. The configuration format may still change before 1.0; breaking changes are listed in the [changelog](CHANGELOG.md).
 
 ## Why
 
@@ -26,7 +26,7 @@ one declarative YAML file per service and no shell scripts:
 ## Quick start
 
 ```dockerfile
-FROM ghcr.io/leonardoiz/ct-base-alpine:0.2
+FROM ghcr.io/leonardoiz/ct-base-alpine:0.3
 COPY app /app/server
 COPY services.d/ /etc/ct/services.d/
 RUN ["ct", "check", "/app/server"]   # fail the build on a bad config

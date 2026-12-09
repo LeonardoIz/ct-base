@@ -27,8 +27,8 @@ The scratch and distroless images also have `root`, `nonroot` (65532) and `nobod
 
 | Tag | Points to |
 | --- | --- |
-| `X.Y.Z` | a release, e.g. `0.2.0` |
-| `X.Y` | the latest patch release of `X.Y`, e.g. `0.2` |
+| `X.Y.Z` | a release, e.g. `0.3.0` |
+| `X.Y` | the latest patch release of `X.Y`, e.g. `0.3` |
 | `latest` | the latest release |
 | `edge` | the latest commit on `main` |
 
@@ -40,7 +40,7 @@ do not pin `edge` digests.
 Release images are signed with cosign (keyless, GitHub OIDC). Verifying needs cosign 3 or later; cosign 2 does not find the signatures:
 
 ```sh
-cosign verify ghcr.io/leonardoiz/ct-base-alpine:0.2.0 \
+cosign verify ghcr.io/leonardoiz/ct-base-alpine:0.3.0 \
   --certificate-identity-regexp 'https://github.com/LeonardoIz/ct-base/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -48,7 +48,7 @@ cosign verify ghcr.io/leonardoiz/ct-base-alpine:0.2.0 \
 ## Writing an image
 
 ```dockerfile
-FROM ghcr.io/leonardoiz/ct-base-debian:0.2
+FROM ghcr.io/leonardoiz/ct-base-debian:0.3
 RUN apt-get update && apt-get install -y --no-install-recommends nginx php-fpm \
  && rm -rf /var/lib/apt/lists/*
 COPY ct/ /etc/ct/
@@ -66,7 +66,7 @@ RUN ["ct", "check"]
 
 ```dockerfile
 FROM node:22-slim
-COPY --from=ghcr.io/leonardoiz/ct:0.2 /ct /usr/bin/ct
+COPY --from=ghcr.io/leonardoiz/ct:0.3 /ct /usr/bin/ct
 ENTRYPOINT ["/usr/bin/ct"]
 HEALTHCHECK CMD ["/usr/bin/ct", "health"]
 CMD ["node", "server.js"]

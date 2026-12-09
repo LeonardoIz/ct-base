@@ -12,6 +12,6 @@ docker run -d --name tini-demo ct-tini && time docker stop tini-demo   # stops a
 To use it in an image that is not ct-base, copy the binary:
 
 ```dockerfile
-COPY --from=ghcr.io/leonardoiz/ct:0.2 /ct /usr/bin/ct
+COPY --from=ghcr.io/leonardoiz/ct:0.3 /ct /usr/bin/ct
 ENTRYPOINT ["/usr/bin/ct"]
 ```

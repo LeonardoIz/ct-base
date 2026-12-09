@@ -25,7 +25,7 @@ A mod is a `FROM scratch` image holding files for `/etc/ct/` (services, hooks, t
 they need. It is added at build time, so nothing is downloaded when the container starts:
 
 ```dockerfile
-FROM ghcr.io/leonardoiz/ct-base-alpine:0.2
+FROM ghcr.io/leonardoiz/ct-base-alpine:0.3
 COPY --from=ghcr.io/you/mod-something:1 / /
 ```
 
@@ -61,10 +61,10 @@ FROM golang:1.27-alpine AS ct
 WORKDIR /src
 COPY main.go .
 RUN go mod init ct-custom \
- && go get github.com/LeonardoIz/ct-base@v0.2.1 example.com/your/module \
+ && go get github.com/LeonardoIz/ct-base@v0.3.0 example.com/your/module \
  && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /ct .
 
-FROM ghcr.io/leonardoiz/ct-base-alpine:0.2
+FROM ghcr.io/leonardoiz/ct-base-alpine:0.3
 COPY --from=ct /ct /usr/bin/ct
 ```
 
