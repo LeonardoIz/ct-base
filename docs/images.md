@@ -31,10 +31,12 @@ The scratch and distroless images also have `root`, `nonroot` (65532) and `nobod
 | `X.Y` | the latest patch release of `X.Y`, e.g. `0.2` |
 | `latest` | the latest release |
 | `edge` | the latest commit on `main` |
-| `sha-<commit>` | a specific commit |
 
-Pin production images by digest (`image@sha256:…`) or by `X.Y.Z`. Release images are signed with cosign
-(keyless, GitHub OIDC). Verifying needs cosign 3 or later; cosign 2 does not find the signatures:
+Each tag points to its latest build: when a version is rebuilt (for example, to pick up base image fixes), the
+previous build is deleted, and so are previous `edge` builds. Pin production images by `X.Y.Z`; a digest
+(`image@sha256:…`) stops working once a rebuild replaces that build.
+
+Release images are signed with cosign (keyless, GitHub OIDC). Verifying needs cosign 3 or later; cosign 2 does not find the signatures:
 
 ```sh
 cosign verify ghcr.io/leonardoiz/ct-base-alpine:0.2.0 \

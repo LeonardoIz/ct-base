@@ -52,7 +52,6 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=edge,branch=main
-            type=sha
             type=ref,event=pr
 
       # ct: the binary image is just smoke-tested. ct-base-*: the "e2e" target (base
@@ -133,3 +132,18 @@ jobs:
       - name: Sign (cosign keyless)
         if: github.event_name != 'pull_request'
         run: cosign sign --yes "ghcr.io/leonardoiz/${{ matrix.target }}@${{ steps.push.outputs.digest }}"
+
+  # Keep only what a tag points to: a rebuilt version or a new edge leaves the previous build
+  # untagged, and this deletes it with its platform, attestation and signature manifests.
+  cleanup:
+    needs: image
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: .github/ghcr-cleanup.sh "${{ github.repository_owner }}" ct ct-base-scratch ct-base-distroless ct-base-alpine ct-base-debian
