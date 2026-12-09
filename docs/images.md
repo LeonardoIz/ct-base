@@ -32,9 +32,10 @@ The scratch and distroless images also have `root`, `nonroot` (65532) and `nobod
 | `latest` | the latest release |
 | `edge` | the latest commit on `main` |
 
-Each tag points to its latest build: when a version is rebuilt (for example, to pick up base image fixes), the
-previous build is deleted, and so are previous `edge` builds. Pin production images by `X.Y.Z`; a digest
-(`image@sha256:…`) stops working once a rebuild replaces that build.
+Releases are immutable: `X.Y.Z` is built once and never replaced, so pinning `X.Y.Z` or its digest
+(`image@sha256:…`) always gives the same image. Fixes, including updates of the underlying Alpine or Debian
+image, ship as a new patch release, which moves `X.Y` and `latest`. `edge` builds are deleted a week after
+`edge` moves on; do not pin them.
 
 Release images are signed with cosign (keyless, GitHub OIDC). Verifying needs cosign 3 or later; cosign 2 does not find the signatures:
 

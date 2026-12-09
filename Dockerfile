@@ -52,7 +52,8 @@ ENTRYPOINT ["/usr/bin/ct"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD ["/usr/bin/ct", "health"]
 
 FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS ct-base-alpine
-RUN apk add --no-cache tzdata \
+RUN apk upgrade --no-cache \
+ && apk add --no-cache tzdata \
  && addgroup -g 1000 app && adduser -D -u 1000 -G app -h /home/app -s /sbin/nologin app \
  && mkdir -p /etc/ct/services.d
 COPY --from=build /out/ct /usr/bin/ct
@@ -61,6 +62,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD ["/usr/bin/ct", "
 
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS ct-base-debian
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends ca-certificates tzdata \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd -g 1000 app && useradd -u 1000 -g app -m -s /usr/sbin/nologin app \

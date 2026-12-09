@@ -3,6 +3,16 @@
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com),
 and versions follow [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+### Changed
+
+- Images apply the distribution's security updates at build time (`apk upgrade`, `apt-get upgrade`), so they
+  do not wait for Alpine or Debian to publish a new base image. Fixes glibc CVE-2026-84243 and CVE-2026-136270
+  in `ct-base-debian`.
+- Releases are immutable: CI refuses to republish an existing `X.Y.Z`; fixes ship as patch releases.
+- No more `sha-<commit>` tags; `edge` builds are deleted a week after `edge` moves on.
+
 ## [0.2.0] - 2026-12-08
 
 ### Changed

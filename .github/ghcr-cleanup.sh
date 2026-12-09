@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Deletes GHCR package versions that no image tag reaches: older builds of a version that was
-# rebuilt, previous edge builds, and their per-platform, attestation and signature manifests.
+# Deletes GHCR package versions that no image tag reaches (previous edge builds), with their
+# per-platform, attestation and signature manifests. Releases are never rebuilt, so their
+# builds always keep an X.Y.Z tag and are never deleted.
 # Usage: ghcr-cleanup.sh OWNER PACKAGE...   (DRY=1 only prints; needs gh and docker)
 set -euo pipefail
 owner=$1; shift

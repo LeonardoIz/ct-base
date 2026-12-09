@@ -67,6 +67,7 @@ jobs:
             VERSION=${{ steps.meta.outputs.version }}
             BASE=${{ matrix.target }}
           cache-from: type=gha,scope=${{ matrix.target }}
+          no-cache-filters: ct-base-alpine,ct-base-debian # always pick up distro security updates
       - name: Build test image (arm64)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -78,6 +79,7 @@ jobs:
             VERSION=${{ steps.meta.outputs.version }}
             BASE=${{ matrix.target }}
           cache-from: type=gha,scope=${{ matrix.target }}
+          no-cache-filters: ct-base-alpine,ct-base-debian # always pick up distro security updates
       - name: Test (amd64, arm64)
         run: |
           for arch in amd64 arm64; do
@@ -97,6 +99,7 @@ jobs:
           tags: scan:amd64
           build-args: VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha,scope=${{ matrix.target }}
+          no-cache-filters: ct-base-alpine,ct-base-debian # always pick up distro security updates
       - name: Vulnerability scan (fixable high/critical fail the build)
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
@@ -105,6 +108,14 @@ jobs:
           only-fixed: true
           output-format: table
 
+      # Releases are immutable: a published X.Y.Z is never rebuilt, so digests users pin keep working.
+      - name: Refuse to overwrite a release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if docker buildx imagetools inspect "ghcr.io/leonardoiz/${{ matrix.target }}:${{ steps.meta.outputs.version }}" >/dev/null 2>&1; then
+            echo "::error::${{ matrix.target }}:${{ steps.meta.outputs.version }} is already published; release a new patch version instead"
+            exit 1
+          fi
       - name: Build and push (amd64, arm64)
         id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -116,6 +127,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha,scope=${{ matrix.target }}
+          no-cache-filters: ct-base-alpine,ct-base-debian # always pick up distro security updates
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
           provenance: mode=max
           sbom: true
@@ -133,8 +145,8 @@ jobs:
         if: github.event_name != 'pull_request'
         run: cosign sign --yes "ghcr.io/leonardoiz/${{ matrix.target }}@${{ steps.push.outputs.digest }}"
 
-  # Keep only what a tag points to: a rebuilt version or a new edge leaves the previous build
-  # untagged, and this deletes it with its platform, attestation and signature manifests.
+  # A new edge leaves the previous build untagged; delete such builds after a week, with their
+  # platform, attestation and signature manifests. Release builds keep their X.Y.Z tag forever.
   cleanup:
     needs: image
     if: github.event_name != 'pull_request'
@@ -146,4 +158,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MIN_AGE: 604800 # 7 days
         run: .github/ghcr-cleanup.sh "${{ github.repository_owner }}" ct ct-base-scratch ct-base-distroless ct-base-alpine ct-base-debian

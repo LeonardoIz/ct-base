@@ -58,3 +58,11 @@ Base images and actions are pinned by digest/SHA and updated by Dependabot.
 
 Releases follow [semantic versioning](https://semver.org). To release, update `CHANGELOG.md` and push a tag
 `vX.Y.Z`; CI publishes `X.Y.Z`, `X.Y` and `latest`.
+
+- Releases are immutable: CI refuses to publish an `X.Y.Z` that already exists. Never move or re-push a
+  release tag; release a new patch version instead.
+- Base image updates (Dependabot PRs) ship as a patch release, so users of `X.Y` and `latest` get them.
+- In 0.x, a minor version may break compatibility; from 1.0 on, only a major version may. Every breaking
+  change gets a migration note in the changelog.
+- Only the latest minor version gets fixes.
+- CI deletes `edge` builds a week after `edge` moves on. Release builds are kept forever.
