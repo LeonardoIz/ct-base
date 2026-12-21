@@ -173,6 +173,27 @@ jobs:
         if: github.event_name != 'pull_request'
         run: cosign sign --yes "ghcr.io/leonardoiz/${{ steps.name.outputs.image }}@${{ steps.push.outputs.digest }}"
 
+  # The GitHub release of a tag, with that version's section of CHANGELOG.md as notes.
+  release:
+    needs: image
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 && exit 0 # a re-run
+          awk -v h="## [${TAG#v}]" 'index($0, h) == 1 {f=1; next} /^## \[|^\[[^]]*\]: / {f=0} f' CHANGELOG.md |
+            sed '/./,$!d' >notes.md
+          [ -s notes.md ] || { echo "::error::CHANGELOG.md has no notes for ${TAG#v}"; exit 1; }
+          flags=()
+          [[ $TAG == *-* ]] && flags+=(--prerelease --latest=false)
+          gh release create "$TAG" --verify-tag --title "ct-base $TAG" --notes-file notes.md "${flags[@]}"
+
   cleanup:
     needs: image
     if: github.event_name != 'pull_request'

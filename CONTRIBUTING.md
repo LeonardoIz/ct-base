@@ -60,6 +60,7 @@ Releases follow [semantic versioning](https://semver.org). To release, update `C
 `vX.Y.Z`; CI publishes `ct:X.Y.Z`, `ct:X.Y` and `ct:latest`, and for each
 variant `ct-base:X.Y.Z-<variant>`, `ct-base:X.Y-<variant>` and `ct-base:<variant>`.
 
+- CI also creates the GitHub release, with that version's changelog section as its notes.
 - Releases are immutable: CI refuses to publish an `X.Y.Z` that already exists. Never move or re-push a
   release tag; release a new patch version instead.
 - Base image updates (Dependabot PRs) ship as a patch release, so users of `X.Y` and `latest` get them.

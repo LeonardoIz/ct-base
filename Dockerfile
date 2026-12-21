@@ -6,7 +6,7 @@
 
 ARG BASE=ct-base-alpine
 
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 ARG TARGETOS TARGETARCH VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -23,7 +23,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
  && ln -s /usr/bin/testsvc /out/hooks/init.d/10-hook && ln -s /usr/bin/testsvc /out/hooks/finish.d/10-hook
 
 # Minimal rootfs shared by scratch and distroless: users, CA bundle, tzdata, /tmp, /run, config dir.
-FROM --platform=$BUILDPLATFORM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS rootfs
+FROM --platform=$BUILDPLATFORM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS rootfs
 COPY images/rootfs/ /out/
 RUN apk add --no-cache tzdata && mkdir -p /out/usr/share && cp -a /usr/share/zoneinfo /out/usr/share/ \
  && mkdir -p /out/tmp /out/run /out/root /out/home/app /out/home/nonroot /out/etc/ssl/certs /out/etc/ct/services.d \
@@ -51,7 +51,7 @@ COPY --from=build /out/ct /usr/bin/ct
 ENTRYPOINT ["/usr/bin/ct"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD ["/usr/bin/ct", "health"]
 
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS ct-base-alpine
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS ct-base-alpine
 RUN apk upgrade --no-cache \
  && apk add --no-cache tzdata \
  && addgroup -g 1000 app && adduser -D -u 1000 -G app -h /home/app -s /sbin/nologin app \
@@ -60,7 +60,7 @@ COPY --from=build /out/ct /usr/bin/ct
 ENTRYPOINT ["/usr/bin/ct"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD ["/usr/bin/ct", "health"]
 
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS ct-base-debian
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS ct-base-debian
 RUN apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends ca-certificates tzdata \

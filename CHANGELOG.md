@@ -5,6 +5,14 @@ and versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-22
+
+### Changed
+
+- Built with Go 1.27.5, on updated Alpine and Debian base images. `ct-base:*-debian` is about 37 MB smaller
+  (amd64), since the base already has the security updates the build used to apply on top.
+- CI creates the GitHub release of each tag.
+
 ## [0.4.0] - 2026-12-22
 
 ### Changed
@@ -89,6 +97,7 @@ First release.
 - Extension points: init/finish hooks, mods, compiled modules (`ctinit` package), and the `modules/https`
   module for `https://` probes.
 
+[0.4.1]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.4.1
 [0.4.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.4.0
 [0.3.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.3.0
 [0.2.1]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.2.1
