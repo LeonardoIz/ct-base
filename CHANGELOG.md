@@ -5,6 +5,8 @@ and versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
 ### Changed
 
 - **Breaking:** the base images are now one package, `ghcr.io/leonardoiz/ct-base`, with the variant in the tag.
@@ -87,6 +89,7 @@ First release.
 - Extension points: init/finish hooks, mods, compiled modules (`ctinit` package), and the `modules/https`
   module for `https://` probes.
 
+[0.4.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.4.0
 [0.3.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.3.0
 [0.2.1]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.2.1
 [0.2.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.2.0
