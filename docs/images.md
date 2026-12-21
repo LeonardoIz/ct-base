@@ -2,17 +2,17 @@
 
 | Image | Based on | Shell | Use it for |
 | --- | --- | --- | --- |
-| `ghcr.io/leonardoiz/ct-base-scratch` | `scratch` | no | static binaries, smallest attack surface |
-| `ghcr.io/leonardoiz/ct-base-distroless` | `gcr.io/distroless/static-debian13` | no | static binaries that expect Debian's file layout |
-| `ghcr.io/leonardoiz/ct-base-alpine` | `alpine:3.25` | yes | anything that needs packages (`apk add`) |
-| `ghcr.io/leonardoiz/ct-base-debian` | `debian:trixie-slim` | yes | glibc software (`apt-get install`) |
+| `ghcr.io/leonardoiz/ct-base:0.4-scratch` | `scratch` | no | static binaries, smallest attack surface |
+| `ghcr.io/leonardoiz/ct-base:0.4-distroless` | `gcr.io/distroless/static-debian13` | no | static binaries that expect Debian's file layout |
+| `ghcr.io/leonardoiz/ct-base:0.4-alpine` | `alpine:3.25` | yes | anything that needs packages (`apk add`) |
+| `ghcr.io/leonardoiz/ct-base:0.4-debian` | `debian:trixie-slim` | yes | glibc software (`apt-get install`) |
 | `ghcr.io/leonardoiz/ct` | `scratch` | no | just `/ct`, to copy into any image |
 
 Every image is published for `linux/amd64` and `linux/arm64`, with an SBOM and build provenance attached.
 
 ## Contents
 
-All `ct-base-*` images have:
+All `ct-base` images have:
 
 - `/usr/bin/ct` as `ENTRYPOINT`;
 - `HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD ["/usr/bin/ct", "health"]`;
@@ -25,22 +25,27 @@ The scratch and distroless images also have `root`, `nonroot` (65532) and `nobod
 
 ## Tags
 
-| Tag | Points to |
-| --- | --- |
-| `X.Y.Z` | a release, e.g. `0.3.0` |
-| `X.Y` | the latest patch release of `X.Y`, e.g. `0.3` |
-| `latest` | the latest release |
-| `edge` | the latest commit on `main` |
+The base images are one package, `ghcr.io/leonardoiz/ct-base`, tagged `<version>-<variant>`, where the variant
+is `scratch`, `distroless`, `alpine` or `debian`. `ghcr.io/leonardoiz/ct` uses the version alone.
+
+| `ct-base` | `ct` | Points to |
+| --- | --- | --- |
+| `X.Y.Z-alpine` | `X.Y.Z` | a release, e.g. `0.4.0-alpine` |
+| `X.Y-alpine` | `X.Y` | the latest patch release of `X.Y`, e.g. `0.4-alpine` |
+| `alpine` | `latest` | the latest release |
+| `edge-alpine` | `edge` | the latest commit on `main` |
+
+`ct-base` has no `latest` tag: you always choose a variant.
 
 Releases are immutable: `X.Y.Z` is built once and never replaced, so pinning `X.Y.Z` or its digest
 (`image@sha256:…`) always gives the same image. Fixes, including updates of the underlying Alpine or Debian
-image, ship as a new patch release, which moves `X.Y` and `latest`. A new `edge` build deletes the previous one;
+image, ship as a new patch release, which moves the `X.Y` and latest tags. A new `edge` build deletes the previous one;
 do not pin `edge` digests.
 
 Release images are signed with cosign (keyless, GitHub OIDC). Verifying needs cosign 3 or later; cosign 2 does not find the signatures:
 
 ```sh
-cosign verify ghcr.io/leonardoiz/ct-base-alpine:0.3.0 \
+cosign verify ghcr.io/leonardoiz/ct-base:0.4.0-alpine \
   --certificate-identity-regexp 'https://github.com/LeonardoIz/ct-base/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -48,7 +53,7 @@ cosign verify ghcr.io/leonardoiz/ct-base-alpine:0.3.0 \
 ## Writing an image
 
 ```dockerfile
-FROM ghcr.io/leonardoiz/ct-base-debian:0.3
+FROM ghcr.io/leonardoiz/ct-base:0.4-debian
 RUN apt-get update && apt-get install -y --no-install-recommends nginx php-fpm \
  && rm -rf /var/lib/apt/lists/*
 COPY ct/ /etc/ct/
@@ -66,7 +71,7 @@ RUN ["ct", "check"]
 
 ```dockerfile
 FROM node:22-slim
-COPY --from=ghcr.io/leonardoiz/ct:0.3 /ct /usr/bin/ct
+COPY --from=ghcr.io/leonardoiz/ct:0.4 /ct /usr/bin/ct
 ENTRYPOINT ["/usr/bin/ct"]
 HEALTHCHECK CMD ["/usr/bin/ct", "health"]
 CMD ["node", "server.js"]

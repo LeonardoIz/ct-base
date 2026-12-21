@@ -23,4 +23,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MIN_AGE: ${{ inputs.min_age || '600' }}
-        run: .github/ghcr-cleanup.sh "${{ github.repository_owner }}" ct ct-base-scratch ct-base-distroless ct-base-alpine ct-base-debian
+        run: .github/ghcr-cleanup.sh "${{ github.repository_owner }}" ct ct-base

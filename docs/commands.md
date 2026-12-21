@@ -17,7 +17,7 @@ A `CMD` that is named like a subcommand (`health`, `wait`…) needs `--` in fron
 ## health
 
 Exits 0 when every service is in a healthy [state](configuration.md#states), 1 otherwise (printing the
-unhealthy ones). It is the `HEALTHCHECK` of every `ct-base-*` image.
+unhealthy ones). It is the `HEALTHCHECK` of every `ct-base` image.
 
 ## ctl
 

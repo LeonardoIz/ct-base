@@ -57,7 +57,8 @@ Base images and actions are pinned by digest/SHA and updated by Dependabot.
 ## Releases
 
 Releases follow [semantic versioning](https://semver.org). To release, update `CHANGELOG.md` and push a tag
-`vX.Y.Z`; CI publishes `X.Y.Z`, `X.Y` and `latest`.
+`vX.Y.Z`; CI publishes `ct:X.Y.Z`, `ct:X.Y` and `ct:latest`, and for each
+variant `ct-base:X.Y.Z-<variant>`, `ct-base:X.Y-<variant>` and `ct-base:<variant>`.
 
 - Releases are immutable: CI refuses to publish an `X.Y.Z` that already exists. Never move or re-push a
   release tag; release a new patch version instead.

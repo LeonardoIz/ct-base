@@ -44,15 +44,43 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # The ct-base-<variant> targets are all published as ct-base:<tag>-<variant>.
+      - id: name
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          variant=${TARGET#ct-base-}
+          if [ "$variant" = "$TARGET" ]; then
+            printf 'image=%s\nflavor=latest=auto\n' "$TARGET" >>"$GITHUB_OUTPUT"
+          else
+            {
+              echo image=ct-base
+              echo "variant=$variant"
+              echo 'flavor<<EOF'
+              echo latest=false
+              echo "suffix=-$variant"
+              echo EOF
+            } >>"$GITHUB_OUTPUT"
+          fi
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/leonardoiz/${{ matrix.target }}
+          images: ghcr.io/leonardoiz/${{ steps.name.outputs.image }}
+          flavor: ${{ steps.name.outputs.flavor }}
+          # The bare <variant> tag is the latest release of that variant (not for pre-releases).
+          # Its priority is the lowest, so it never becomes the "version" output.
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=edge,branch=main
             type=ref,event=pr
+            type=raw,value=${{ steps.name.outputs.variant || matrix.target }},suffix=,priority=100,enable=${{ steps.name.outputs.variant != '' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
+      # ct's own version, without the variant suffix of the image tag.
+      - id: version
+        env:
+          TAG: ${{ steps.meta.outputs.version }}
+          VARIANT: ${{ steps.name.outputs.variant }}
+        run: echo "version=${TAG%"-$VARIANT"}" >>"$GITHUB_OUTPUT"
 
       # ct: the binary image is just smoke-tested. ct-base-*: the "e2e" target (base
       # image + testsvc) runs test/e2e/run.sh. Both on amd64 and, through QEMU, on arm64.
@@ -64,7 +92,7 @@ jobs:
           load: true
           tags: test:amd64
           build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
+            VERSION=${{ steps.version.outputs.version }}
             BASE=${{ matrix.target }}
           cache-from: type=gha,scope=${{ matrix.target }}
           no-cache-filters: ct-base-alpine,ct-base-debian # always pick up distro security updates
@@ -76,7 +104,7 @@ jobs:
           load: true
           tags: test:arm64
           build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
+            VERSION=${{ steps.version.outputs.version }}
             BASE=${{ matrix.target }}
           cache-from: type=gha,scope=${{ matrix.target }}
           no-cache-filters: ct-base-alpine,ct-base-debian # always pick up distro security updates
@@ -97,7 +125,7 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: scan:amd64
-          build-args: VERSION=${{ steps.meta.outputs.version }}
+          build-args: VERSION=${{ steps.version.outputs.version }}
           cache-from: type=gha,scope=${{ matrix.target }}
           no-cache-filters: ct-base-alpine,ct-base-debian # always pick up distro security updates
       - name: Vulnerability scan (fixable high/critical fail the build)
@@ -112,8 +140,8 @@ jobs:
       - name: Refuse to overwrite a release
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          if docker buildx imagetools inspect "ghcr.io/leonardoiz/${{ matrix.target }}:${{ steps.meta.outputs.version }}" >/dev/null 2>&1; then
-            echo "::error::${{ matrix.target }}:${{ steps.meta.outputs.version }} is already published; release a new patch version instead"
+          if docker buildx imagetools inspect "ghcr.io/leonardoiz/${{ steps.name.outputs.image }}:${{ steps.meta.outputs.version }}" >/dev/null 2>&1; then
+            echo "::error::${{ steps.name.outputs.image }}:${{ steps.meta.outputs.version }} is already published; release a new patch version instead"
             exit 1
           fi
       - name: Build and push (amd64, arm64)
@@ -125,7 +153,7 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: VERSION=${{ steps.meta.outputs.version }}
+          build-args: VERSION=${{ steps.version.outputs.version }}
           cache-from: type=gha,scope=${{ matrix.target }}
           no-cache-filters: ct-base-alpine,ct-base-debian # always pick up distro security updates
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
@@ -134,7 +162,7 @@ jobs:
       - name: Check published platforms
         if: github.event_name != 'pull_request'
         run: |
-          platforms=$(docker buildx imagetools inspect "ghcr.io/leonardoiz/${{ matrix.target }}@${{ steps.push.outputs.digest }}" \
+          platforms=$(docker buildx imagetools inspect "ghcr.io/leonardoiz/${{ steps.name.outputs.image }}@${{ steps.push.outputs.digest }}" \
             --format '{{json .Manifest}}' | jq -r '.manifests[].platform | "\(.os)/\(.architecture)"')
           echo "$platforms"
           grep -qx linux/amd64 <<<"$platforms" && grep -qx linux/arm64 <<<"$platforms"
@@ -143,7 +171,7 @@ jobs:
         if: github.event_name != 'pull_request'
       - name: Sign (cosign keyless)
         if: github.event_name != 'pull_request'
-        run: cosign sign --yes "ghcr.io/leonardoiz/${{ matrix.target }}@${{ steps.push.outputs.digest }}"
+        run: cosign sign --yes "ghcr.io/leonardoiz/${{ steps.name.outputs.image }}@${{ steps.push.outputs.digest }}"
 
   cleanup:
     needs: image

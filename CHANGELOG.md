@@ -5,6 +5,19 @@ and versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** the base images are now one package, `ghcr.io/leonardoiz/ct-base`, with the variant in the tag.
+  The `ct-base-*` packages have been removed. `ghcr.io/leonardoiz/ct` keeps its name.
+
+  | 0.3 | 0.4 |
+  | --- | --- |
+  | `ct-base-scratch:0.3` | `ct-base:0.4-scratch` |
+  | `ct-base-distroless:0.3` | `ct-base:0.4-distroless` |
+  | `ct-base-alpine:0.3` | `ct-base:0.4-alpine` |
+  | `ct-base-debian:0.3` | `ct-base:0.4-debian` |
+  | `ct-base-alpine:latest` | `ct-base:alpine` |
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

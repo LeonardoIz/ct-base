@@ -4,7 +4,7 @@ Container base images built around **ct**, a small init system and service super
 One static binary (~3.5 MB, no libc, no shell) that runs as PID 1, supervises one or many services and
 ships the utilities containers usually need. Images for `amd64` and `arm64`.
 
-> **Status:** v0.3.0. The configuration format may still change before 1.0; breaking changes are listed in the [changelog](CHANGELOG.md).
+> **Status:** v0.4.0. The configuration format may still change before 1.0; breaking changes are listed in the [changelog](CHANGELOG.md).
 
 ## Why
 
@@ -26,7 +26,7 @@ one declarative YAML file per service and no shell scripts:
 ## Quick start
 
 ```dockerfile
-FROM ghcr.io/leonardoiz/ct-base-alpine:0.3
+FROM ghcr.io/leonardoiz/ct-base:0.4-alpine
 COPY app /app/server
 COPY services.d/ /etc/ct/services.d/
 RUN ["ct", "check", "/app/server"]   # fail the build on a bad config
@@ -65,13 +65,13 @@ docker exec app ct run worker-0 -- /app/server shell
 
 | Image | Based on | Contents |
 | --- | --- | --- |
-| `ghcr.io/leonardoiz/ct-base-scratch` | `scratch` | ct, CA certificates, tzdata, users |
-| `ghcr.io/leonardoiz/ct-base-distroless` | `gcr.io/distroless/static-debian13` | ct, CA certificates, tzdata, users |
-| `ghcr.io/leonardoiz/ct-base-alpine` | `alpine:3.25` | ct, tzdata, user `app` |
-| `ghcr.io/leonardoiz/ct-base-debian` | `debian:trixie-slim` | ct, CA certificates, tzdata, user `app` |
+| `ghcr.io/leonardoiz/ct-base:0.4-scratch` | `scratch` | ct, CA certificates, tzdata, users |
+| `ghcr.io/leonardoiz/ct-base:0.4-distroless` | `gcr.io/distroless/static-debian13` | ct, CA certificates, tzdata, users |
+| `ghcr.io/leonardoiz/ct-base:0.4-alpine` | `alpine:3.25` | ct, tzdata, user `app` |
+| `ghcr.io/leonardoiz/ct-base:0.4-debian` | `debian:trixie-slim` | ct, CA certificates, tzdata, user `app` |
 | `ghcr.io/leonardoiz/ct` | `scratch` | only `/ct`, to copy into any image |
 
-All `ct-base-*` images use ct as `ENTRYPOINT` and `ct health` as `HEALTHCHECK`.
+All `ct-base` images use ct as `ENTRYPOINT` and `ct health` as `HEALTHCHECK`.
 See [docs/images.md](docs/images.md) for users, tags, environment variables and using ct in your own image.
 
 ## Documentation
