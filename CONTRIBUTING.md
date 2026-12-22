@@ -55,6 +55,10 @@ make build                 # static ct in dist/
 
 Base images and actions are pinned by digest/SHA and updated by Dependabot.
 
+Every Monday `scan.yml` scans the latest release of each image and keeps an issue labelled `vulnerabilities` with
+what has a fix. Publish a patch version of the images it lists; the next scan closes it. To run the scan locally:
+`.github/scan-published.sh` (needs `grype` and `jq`).
+
 ## Releases
 
 Releases follow [semantic versioning](https://semver.org). To release, update `CHANGELOG.md` and push a tag

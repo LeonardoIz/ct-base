@@ -28,4 +28,5 @@ issues. Expect an answer within a week.
 - **Rootless containers.** When `/run` is not writable the socket goes to `/tmp/ct.sock`; set
   `CT_SOCKET` to a private directory if other users share the container's `/tmp`.
 - **Supply chain.** Base images and CI actions are pinned by digest; images ship an SBOM and provenance and are
-  scanned with Grype on every build.
+  scanned with Grype on every build. The latest releases are scanned again every week, and fixable high or
+  critical vulnerabilities are listed in an issue.

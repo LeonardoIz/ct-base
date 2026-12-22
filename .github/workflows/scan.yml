@@ -1,0 +1,33 @@
+# Scans the published releases every week: a vulnerability can appear in an image that has not
+# changed. Findings go to one issue, which closes itself when they are fixed.
+name: scan
+
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency: scan
+
+jobs:
+  published:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the tags say which mods have a release
+      - id: grype
+        uses: anchore/scan-action/download-grype@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+      - env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        run: |
+          .github/scan-published.sh >report.md
+          cat report.md >>"$GITHUB_STEP_SUMMARY"
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: .github/scan-issue.sh report.md
