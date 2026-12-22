@@ -4,7 +4,7 @@ Container base images built around **ct**, a small init system and service super
 One static binary (~3.5 MB, no libc, no shell) that runs as PID 1, supervises one or many services and
 ships the utilities containers usually need. Images for `amd64` and `arm64`.
 
-> **Status:** v0.5.0. The configuration format may still change before 1.0; breaking changes are listed in the [changelog](CHANGELOG.md).
+> **Status:** v0.5.1. The configuration format may still change before 1.0; breaking changes are listed in the [changelog](CHANGELOG.md).
 
 ## Why
 
@@ -83,6 +83,7 @@ See [docs/images.md](docs/images.md) for users, tags, environment variables and 
 | [Commands](docs/commands.md) | `health`, `ctl`, `run`, `check`, `wait`, `tmpl`, `setpriv` |
 | [Images](docs/images.md) | variants, tags, users, environment variables |
 | [Extending](docs/extending.md) | hooks, mods, compiled modules, `https://` probes |
+| [Mods](mods) | ready-made add-ons: backups with restic, Cloudflare Tunnel |
 | [Examples](examples) | nginx + php-fpm, a worker stack, caddy on scratch, tini mode, mods, modules |
 | [Contributing](CONTRIBUTING.md) | layout, tests, CI |
 | [Changelog](CHANGELOG.md) | changes per release |
