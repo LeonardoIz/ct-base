@@ -6,6 +6,7 @@ Images that add a service to any [ct-base](../README.md) image with one `COPY`; 
 | Mod | Image | Adds |
 | --- | --- | --- |
 | [backup](backup) | `ghcr.io/leonardoiz/ct-mod-backup` | scheduled backups with restic |
+| [metrics](metrics) | `ghcr.io/leonardoiz/ct-mod-metrics` | metrics of each service for Prometheus, OpenMetrics and OpenTelemetry (OTLP) |
 | [notify](notify) | `ghcr.io/leonardoiz/ct-mod-notify` | messages when something fails or recovers: ntfy, Discord, Telegram, webhook |
 | [tailscale](tailscale) | `ghcr.io/leonardoiz/ct-mod-tailscale` | access to the container from your Tailscale network |
 | [tunnel](tunnel) | `ghcr.io/leonardoiz/ct-mod-tunnel` | a Cloudflare Tunnel, to publish the container without opening ports |

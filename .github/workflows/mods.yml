@@ -157,6 +157,7 @@ jobs:
         run: |
           case ${{ matrix.mod }} in
             backup) docker run --rm --platform linux/arm64 "$IMAGE" /usr/bin/restic version ;;
+            metrics) docker run --rm --platform linux/arm64 "$IMAGE" /usr/bin/ct-metrics help ;;
             notify) docker run --rm --platform linux/arm64 "$IMAGE" /usr/bin/ct-notify help ;;
             tailscale) docker run --rm --platform linux/arm64 "$IMAGE" /usr/bin/tailscale version ;;
             tunnel) docker run --rm --platform linux/arm64 "$IMAGE" /usr/bin/cloudflared version ;;

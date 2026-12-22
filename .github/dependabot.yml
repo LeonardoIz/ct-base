@@ -7,5 +7,5 @@ updates:
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: docker
-    directories: [/, /mods, /mods/backup, /mods/notify, /mods/tailscale, /mods/tunnel]
+    directories: [/, /mods, /mods/backup, /mods/metrics, /mods/notify, /mods/tailscale, /mods/tunnel]
     schedule: { interval: weekly }
