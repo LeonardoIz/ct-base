@@ -7,7 +7,8 @@ name=ct-e2e-$$
 fail() { echo "FAIL: $*"; docker logs "$name" 2>&1 | tail -40; exit 1; }
 secret=$(mktemp); echo s3cret >"$secret"; chmod 644 "$secret"
 loadlog=$(mktemp)
-trap 'docker rm -f "$name" "$name-rootless" "$name-event" >/dev/null 2>&1 || true; rm -f "$secret" "$loadlog"' EXIT
+id=$name # $name changes below
+trap 'docker rm -f "$id" "$id-rootless" "$id-event" >/dev/null 2>&1 || true; rm -f "$secret" "$loadlog"' EXIT
 ex() { docker exec "$name" "$@"; }
 state() { ex ct ctl status | awk -v s="$1" '$1==s{print $2}'; }
 pidof_svc() { ex ct ctl status | awk -v s="$1" '$1==s{print $3}'; }
