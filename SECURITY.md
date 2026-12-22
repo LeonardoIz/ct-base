@@ -20,7 +20,9 @@ issues. Expect an answer within a week.
   Rendered templates are written to a temporary file in the destination directory and renamed into place, so
   a service never reads a partial file. Use `mode: "0600"` for templates that contain secrets.
 - **Secrets.** `FILE__NAME` and `NAME_FILE` read files once at startup and pass the values to services as
-  environment variables, which any process of the same user can read in `/proc/<pid>/environ`.
+  environment variables, which any process of the same user can read in `/proc/<pid>/environ`. `secrets` keeps a
+  variable from the services that do not list it, which protects it from services running as other users, not
+  from root or from services that share a user.
 - **Probes and `pre_stop`** run with the same user, environment and hardening as their service.
 - **HTTPS probes** (optional module) do not verify certificates; they check availability, not identity.
 - **Rootless containers.** When `/run` is not writable the socket goes to `/tmp/ct.sock`; set

@@ -1,0 +1,5 @@
+# sd_notify readiness as an unprivileged user; does not list KIT_SECRET, so it must not get it.
+exec: [testsvc, notify, /tmp/note-env]
+user: app
+caps: []
+ready: {notify: true}

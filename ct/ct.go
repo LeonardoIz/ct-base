@@ -111,7 +111,7 @@ func runInit(args []string) int {
 	if err := supervisor.ApplyUserEnv(); err != nil {
 		fail("%v", err)
 	}
-	cfg, err := loadConfig(args)
+	cfg, err := loadConfig(args, loadStrict)
 	if err != nil {
 		fail("%v", err)
 	}
@@ -122,13 +122,23 @@ func runInit(args []string) int {
 	return supervisor.Run(cfg, verbose)
 }
 
+// loadStrict also requires the secrets that services list; `ct check` does not, since an
+// image build has none.
+func loadStrict(dir string) (*config.Config, error) {
+	cfg, err := config.Load(dir)
+	if err == nil {
+		err = supervisor.CheckSecrets(cfg)
+	}
+	return cfg, err
+}
+
 // loadConfig reads $CT_DIR and adds args, if any, as the "main" service.
-func loadConfig(args []string) (*config.Config, error) {
+func loadConfig(args []string, load func(dir string) (*config.Config, error)) (*config.Config, error) {
 	dir := os.Getenv("CT_DIR")
 	if dir == "" {
 		dir = config.DefaultDir
 	}
-	cfg, err := config.Load(dir)
+	cfg, err := load(dir)
 	if err == nil {
 		err = supervisor.CheckSchemes(cfg)
 	}

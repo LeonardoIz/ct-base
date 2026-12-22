@@ -15,6 +15,17 @@ import (
 
 var nameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
+// MissingError reports a variable that has to be set and is not.
+type MissingError struct{ Name, Msg string }
+
+func (e *MissingError) Error() string {
+	if e.Msg == "" {
+		return fmt.Sprintf("%s is not set (use ${%s:-} for empty, $${%s} for the literal text)", e.Name, e.Name, e.Name)
+	}
+	return e.Name + ": " + e.Msg
+}
+
+// Expand returns s with its variables replaced by what lookup returns.
 func Expand(s string, lookup func(string) (string, bool)) (string, error) {
 	var b strings.Builder
 	for {
@@ -42,7 +53,7 @@ func Expand(s string, lookup func(string) (string, bool)) (string, error) {
 			name, op, arg = expr[:j], expr[j:j+2], expr[j+2:]
 		}
 		if !nameRe.MatchString(name) {
-			return "", fmt.Errorf("bad variable reference ${%s}", expr)
+			return "", fmt.Errorf("bad variable reference ${%s} (write $${ for a literal ${)", expr)
 		}
 		v, ok := lookup(name)
 		switch {
@@ -52,9 +63,9 @@ func Expand(s string, lookup func(string) (string, bool)) (string, error) {
 			if arg == "" {
 				arg = "required"
 			}
-			return "", fmt.Errorf("%s: %s", name, arg)
+			return "", &MissingError{name, arg}
 		case op == "" && !ok:
-			return "", fmt.Errorf("%s is not set (use ${%s:-} for empty)", name, name)
+			return "", &MissingError{name, ""}
 		}
 		b.WriteString(v)
 	}

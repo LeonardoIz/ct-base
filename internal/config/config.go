@@ -3,10 +3,8 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net"
 	"os"
@@ -17,8 +15,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	"go.yaml.in/yaml/v3"
 
 	"github.com/LeonardoIz/ct-base/internal/cron"
 	"github.com/LeonardoIz/ct-base/internal/priv"
@@ -33,6 +29,7 @@ type Config struct {
 	LogFormat       string        `yaml:"log_format"` // text | json
 	Dir             string        `yaml:"-"`
 	Services        []*Service    `yaml:"-"`
+	Unresolved      error         `yaml:"-"` // LoadForCheck: ct.yaml needs a variable that is not set
 }
 
 type Service struct {
@@ -54,7 +51,7 @@ type Service struct {
 	NoNewPrivs  bool              `yaml:"no_new_privs"`
 	Rlimits     map[string]string `yaml:"rlimits"`
 
-	Enabled      string        `yaml:"enabled"`  // bool, may use ${VAR:-default}; empty = true
+	Enabled      string        `yaml:"enabled"`  // bool; empty = true
 	Replicas     int           `yaml:"replicas"` // longrun only: runs as name-0..name-N-1
 	Wait         []string      `yaml:"wait"`     // tcp:host:port | http(s)://... | file:/path
 	WaitTimeout  time.Duration `yaml:"wait_timeout"`
@@ -67,11 +64,19 @@ type Service struct {
 	Logs         []string      `yaml:"logs"`      // globs of log files to follow
 	Sockets      []Socket      `yaml:"sockets"`
 	RestartDelay time.Duration `yaml:"restart_delay"` // first restart wait; doubles up to 30s
+	Timeout      time.Duration `yaml:"timeout"`       // oneshot and cron: longest run; 0 = unlimited
+	Secrets      []string      `yaml:"secrets"`       // variables only the services listing them get
+
+	Hidden []string `yaml:"-"` // secrets of other services, removed from this one's environment
 
 	Cron        *cron.Schedule `yaml:"-"`
 	WaitProbes  []*Probe       `yaml:"-"`
 	LimitBurst  int            `yaml:"-"`
 	LimitWindow time.Duration  `yaml:"-"`
+
+	// Unresolved is the missing variable that kept LoadForCheck from reading the service;
+	// only Name and Depends are meaningful then.
+	Unresolved error `yaml:"-"`
 
 	// Main is the implicit service built from the container CMD: it keeps the
 	// caller's process group so interactive TTYs work, like tini.
@@ -105,13 +110,14 @@ type Template struct {
 	ModeBits os.FileMode `yaml:"-"`
 }
 
-// Probe is one check: exactly one of tcp, http, file, exec.
+// Probe is one check: exactly one of tcp, http, file, exec or, for ready, notify.
 // For ready, timeout is the total wait; for live, it bounds each check.
 type Probe struct {
 	TCP      string        `yaml:"tcp"`
 	HTTP     string        `yaml:"http"` // http:// (https:// needs a probe module)
 	File     string        `yaml:"file"`
 	Exec     []string      `yaml:"exec"`
+	Notify   bool          `yaml:"notify"` // ready only: the service sends READY=1 (sd_notify)
 	Timeout  time.Duration `yaml:"timeout"`
 	Interval time.Duration `yaml:"interval"` // live only
 	Failures int           `yaml:"failures"` // live only
@@ -120,7 +126,10 @@ type Probe struct {
 // Hardened reports whether the service needs `ct setpriv` to start.
 func (s *Service) Hardened() bool { return s.Caps != nil || s.NoNewPrivs || len(s.Rlimits) > 0 }
 
-var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
+var (
+	nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
+	envRe  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+)
 
 // Signals are the names accepted in stop_signal and `ctl signal`.
 var Signals = map[string]syscall.Signal{
@@ -133,15 +142,30 @@ var Signals = map[string]syscall.Signal{
 func (s *Service) Signal() syscall.Signal { return Signals[s.StopSignal] }
 
 // Load reads dir. A missing dir yields an empty config (plain tini-like mode).
-func Load(dir string) (*Config, error) {
+func Load(dir string) (*Config, error) { return load(dir, false) }
+
+// LoadForCheck is Load for an image build, where variables that are only set at run time
+// are missing: what needs one is not validated and has Unresolved set.
+func LoadForCheck(dir string) (*Config, error) { return load(dir, true) }
+
+func load(dir string, check bool) (*Config, error) {
 	c := &Config{ShutdownTimeout: 10 * time.Second, LogPrefix: true, LogFormat: "text", Dir: dir}
 	if err := decodeFile(filepath.Join(dir, "ct.yaml"), c); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+		var missing *tmpl.MissingError
+		if !check || !errors.As(err, &missing) {
+			return nil, err
+		}
+		c.Unresolved = err
 	}
-	files, _ := filepath.Glob(filepath.Join(dir, "services.d", "*.yaml"))
-	more, _ := filepath.Glob(filepath.Join(dir, "services.d", "*.yml"))
-	files = append(files, more...)
-	slices.Sort(files)
+	files := yamlFiles(filepath.Join(dir, "services.d"))
+	overrides, _ := filepath.Glob(filepath.Join(dir, "services.d", "*.d"))
+	for _, o := range overrides {
+		stem := strings.TrimSuffix(o, ".d")
+		if len(yamlFiles(o)) > 0 && !slices.Contains(files, stem+".yaml") && !slices.Contains(files, stem+".yml") {
+			return nil, fmt.Errorf("%s: overrides a service that does not exist (no %s.yaml)", o, filepath.Base(stem))
+		}
+	}
+	claimed := map[string]bool{} // secrets listed by some service
 	// $CT_DISABLE=a,b turns services off, like enabled: false in their file.
 	off := map[string]bool{}
 	for _, n := range strings.Split(os.Getenv("CT_DISABLE"), ",") {
@@ -150,48 +174,30 @@ func Load(dir string) (*Config, error) {
 		}
 	}
 	for _, f := range files {
-		s := &Service{}
-		if err := decodeFile(f, s); err != nil {
-			return nil, err
-		}
-		if s.Name == "" {
-			s.Name = strings.TrimSuffix(strings.TrimSuffix(filepath.Base(f), ".yaml"), ".yml")
-		}
-		on, err := s.enabled()
+		s, err := loadService(f, off, claimed, check)
 		if err != nil {
+			if dir := strings.TrimSuffix(strings.TrimSuffix(f, ".yaml"), ".yml") + ".d"; len(yamlFiles(dir)) > 0 {
+				f += " (with " + filepath.Base(dir) + ")" // the line may be in an override
+			}
 			return nil, fmt.Errorf("%s: %w", f, err)
 		}
-		if !on {
-			off[s.Name] = true
-		}
-		if !off[s.Name] {
+		if s != nil {
 			c.Services = append(c.Services, s)
 		}
 	}
 	// A dependency on a disabled service is dropped: turning it off was the point.
 	for _, s := range c.Services {
 		s.Depends = slices.DeleteFunc(s.Depends, func(d string) bool { return off[d] })
+		for _, k := range slices.Sorted(maps.Keys(claimed)) {
+			if !slices.Contains(s.Secrets, k) {
+				s.Hidden = append(s.Hidden, k)
+			}
+		}
 	}
 	if err := c.expandReplicas(); err != nil {
 		return nil, err
 	}
 	return c, c.Validate()
-}
-
-// enabled evaluates `enabled:` after ${VAR} expansion.
-func (s *Service) enabled() (bool, error) {
-	if s.Enabled == "" {
-		return true, nil
-	}
-	v, err := tmpl.Expand(s.Enabled, os.LookupEnv)
-	if err != nil {
-		return false, fmt.Errorf("enabled: %w", err)
-	}
-	b, err := strconv.ParseBool(strings.TrimSpace(v))
-	if err != nil {
-		return false, fmt.Errorf("enabled: %q is not a boolean", v)
-	}
-	return b, nil
 }
 
 // expandReplicas turns a service with replicas: N into name-0..name-N-1, and
@@ -231,19 +237,6 @@ func (c *Config) expandReplicas() error {
 		s.Depends = deps
 	}
 	c.Services = out
-	return nil
-}
-
-func decodeFile(path string, v any) error {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	d := yaml.NewDecoder(bytes.NewReader(b))
-	d.KnownFields(true) // typos in keys are errors, not silently ignored
-	if err := d.Decode(v); err != nil && err != io.EOF {
-		return fmt.Errorf("%s: %w", path, err)
-	}
 	return nil
 }
 
@@ -377,6 +370,14 @@ func (s *Service) validateExtras() error {
 			return fmt.Errorf("%s is only for longrun services", k)
 		}
 	}
+	if s.Timeout < 0 || (s.Timeout > 0 && s.Type == "longrun") {
+		return fmt.Errorf("timeout must be positive and is only for oneshot and cron services")
+	}
+	for _, k := range s.Secrets {
+		if !envRe.MatchString(k) {
+			return fmt.Errorf("secrets: %q is not a variable name", k)
+		}
+	}
 	if s.RestartDelay < 0 {
 		return fmt.Errorf("restart_delay cannot be negative")
 	}
@@ -474,13 +475,16 @@ func (p *Probe) validate(live bool) error {
 		return nil
 	}
 	n := 0
-	for _, set := range []bool{p.TCP != "", p.HTTP != "", p.File != "", len(p.Exec) > 0} {
+	for _, set := range []bool{p.TCP != "", p.HTTP != "", p.File != "", len(p.Exec) > 0, p.Notify} {
 		if set {
 			n++
 		}
 	}
 	if n != 1 {
-		return fmt.Errorf("needs exactly one of tcp, http, file, exec")
+		return fmt.Errorf("needs exactly one of tcp, http, file, exec, notify")
+	}
+	if live && p.Notify {
+		return fmt.Errorf("notify is only for ready")
 	}
 	if p.HTTP != "" && !strings.HasPrefix(p.HTTP, "http://") && !strings.HasPrefix(p.HTTP, "https://") {
 		return fmt.Errorf("http must be an http:// or https:// URL")

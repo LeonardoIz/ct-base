@@ -35,6 +35,7 @@ func (sv *Supervisor) listen() {
 		l, err = net.Listen("unix", p)
 		syscall.Umask(old)
 		if err == nil {
+			sv.ctlPath = p
 			break
 		}
 	}

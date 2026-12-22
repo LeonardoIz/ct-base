@@ -32,7 +32,7 @@ func init() {
 }
 
 func check(args []string) int {
-	cfg, err := loadConfig(args)
+	cfg, err := loadConfig(args, config.LoadForCheck)
 	if err == nil {
 		err = supervisor.CheckHooks(cfg.Dir)
 	}
@@ -40,8 +40,15 @@ func check(args []string) int {
 		fmt.Fprintf(os.Stderr, "ct check: %v\n", err)
 		return 1
 	}
+	if cfg.Unresolved != nil {
+		fmt.Fprintf(os.Stderr, "ct check: warning: values not checked: %v\n", cfg.Unresolved)
+	}
 	bad := 0
 	for _, s := range cfg.Services {
+		if s.Unresolved != nil {
+			fmt.Fprintf(os.Stderr, "ct check: warning: service %q not checked: %v\n", s.Name, s.Unresolved)
+			continue
+		}
 		if err := supervisor.CheckService(s); err != nil {
 			fmt.Fprintf(os.Stderr, "ct check: service %q: %v\n", s.Name, err)
 			bad++
@@ -148,7 +155,7 @@ func runAs(args []string) int {
 	if err := supervisor.ApplyUmask(); err != nil {
 		return fail(1, err)
 	}
-	cfg, err := loadConfig(nil)
+	cfg, err := loadConfig(nil, loadStrict)
 	if err != nil {
 		return fail(1, err)
 	}

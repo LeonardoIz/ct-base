@@ -5,6 +5,23 @@ and versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+### Added
+
+- `${VAR}`, `${VAR:-default}` and `${VAR:?message}` work in every value of `ct.yaml` and the service files, not
+  only in `enabled`. `ct check` warns about services whose variables are not set at build time.
+- Overrides: `services.d/<name>.d/*.yaml` changes some keys of a service without copying its file.
+- `timeout` for oneshot and cron services, so a hung job no longer blocks the following runs.
+- `secrets`: variables that only the services listing them receive.
+- Event hooks: executables in `hooks/event.d` run when a service fails, restarts, is unhealthy or recovers.
+- `ready: {notify: true}`: the service reports that it is ready with systemd's `sd_notify` protocol.
+
+### Changed
+
+- **Breaking:** as `exec` and the other keys now expand `${VAR}`, write `$${VAR}` (or `$VAR`) where the text must
+  reach the program as is, e.g. a shell variable in `[sh, -c, 'echo $${x}']`.
+
 ## [0.4.2] - 2026-12-22
 
 ### Fixed
@@ -108,6 +125,7 @@ First release.
 - Extension points: init/finish hooks, mods, compiled modules (`ctinit` package), and the `modules/https`
   module for `https://` probes.
 
+[0.5.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.5.0
 [0.4.2]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.4.2
 [0.4.1]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.4.1
 [0.4.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.4.0

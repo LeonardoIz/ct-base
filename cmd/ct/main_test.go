@@ -564,6 +564,20 @@ func TestCheckCommand(t *testing.T) {
 	if n, _ := h.ctl("check"); n != 1 {
 		t.Fatal("bad YAML passed check")
 	}
+
+	// A variable that only exists at run time is a warning for check and an error at startup.
+	v := newFixture(t, map[string]string{"late": "type: oneshot\nexec: [sh, -c, 'X=in; echo \"${LATE_VAR} $${X}\" > $D/late']\n"})
+	if n, out := v.run(nil, "check"); n != 0 || !strings.Contains(out, `"late" not checked`) || !strings.Contains(out, "LATE_VAR") {
+		t.Fatalf("check with a missing variable: %d %q", n, out)
+	}
+	if n, se := v.run(nil, "true"); n != 1 || !strings.Contains(se, "LATE_VAR is not set") {
+		t.Fatalf("start with a missing variable: %d %q", n, se)
+	}
+	n, se := v.run([]string{"LATE_VAR=out"}, "true")
+	expect(t, n, 0, se)
+	if b, _ := os.ReadFile(filepath.Join(v.dir, "late")); string(b) != "out in\n" {
+		t.Fatalf("expanded exec wrote %q", b)
+	}
 }
 
 func TestWaitCommand(t *testing.T) {

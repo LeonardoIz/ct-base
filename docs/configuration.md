@@ -6,14 +6,36 @@ ct reads its configuration from `$CT_DIR` (default `/etc/ct`):
 /etc/ct/
 ├── ct.yaml             # optional global settings
 ├── services.d/*.yaml   # one service per file (*.yml also works)
+├── services.d/<name>.d/*.yaml   # overrides of that service
 └── hooks/
     ├── init.d/*        # executables run before the services
+    ├── event.d/*       # executables run when a service fails or recovers
     └── finish.d/*      # executables run after everything stopped
 ```
 
 A missing directory is not an error: with a command, ct then behaves like `tini`.
 Unknown keys are errors, so typos fail loudly. Run `ct check` in your Dockerfile to validate everything
 at build time.
+
+## Variables
+
+Every value in `ct.yaml` and the service files, `exec` included, may use environment variables, with the
+syntax of [`ct tmpl`](commands.md#tmpl): `${VAR}` (an error if unset), `${VAR:-default}`, `${VAR:?message}`
+and `$${` for a literal `${`. `$VAR` without braces is left alone.
+
+```yaml
+type: cron
+schedule: ${BACKUP_SCHEDULE:-@daily}
+exec: [/usr/bin/backup, --keep, "${BACKUP_KEEP:-7}"]   # quotes are needed inside [ ] and { }
+enabled: ${WITH_BACKUP:-true}
+```
+
+- They are read from the container's environment, after loading [secrets](#environment), when ct starts and on
+  `ctl reload`. A service's own `env` and `CT_INSTANCE` are not available.
+- A shell variable in a script needs the escape or no braces: `[sh, -c, 'for f in *; do echo "$${f}.bak"; done']`.
+- A value stays one value: a variable cannot add keys or list items.
+- The variables of a disabled service need not be set.
+- Do not put secrets in `exec`: any user in the container can read command lines.
 
 ## Global settings: `ct.yaml`
 
@@ -35,6 +57,22 @@ ready: {http: "http://127.0.0.1:8080/health"}
 restart: on-failure
 ```
 
+### Overrides: `services.d/<name>.d/*.yaml`
+
+To change part of a service that comes from a base image or a [mod](extending.md#mods), put the keys to change
+in a file under `<name>.d/`, where `<name>` is the service's file name without extension:
+
+```yaml
+# services.d/backup.d/local.yaml
+schedule: "@hourly"
+env: {REGION: eu}      # merged with the service's env
+user: null             # back to the default
+```
+
+Files apply in lexical order, before [variables](#variables) are expanded. A key replaces the original one
+whole, lists and probes included; only `env` and `rlimits` are merged key by key. `null` removes a key. An
+override of a service that does not exist is an error.
+
 ### Process
 
 | Key | Default | Description |
@@ -44,9 +82,27 @@ restart: on-failure
 | `schedule` | | `cron` only: 5-field cron expression, `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly` or `@every 30s`; uses `$TZ` |
 | `user` | ct's user | `name`, `uid`, `name:group` or `uid:gid`; sets `HOME` and `USER` |
 | `env` | | extra environment variables |
+| `secrets` | | names of variables that only the services listing them get; see [Secrets](#secrets) |
 | `dir` | image `WORKDIR` | working directory |
-| `enabled` | `true` | boolean, may use `${VAR:-default}`, e.g. `enabled: ${WITH_WORKER:-true}`; see also `CT_DISABLE` |
+| `enabled` | `true` | boolean, usually a [variable](#variables): `enabled: ${WITH_WORKER:-true}`; see also `CT_DISABLE` |
 | `replicas` | `1` | `longrun` only: runs `name-0` … `name-N-1`, each with `CT_INSTANCE=0…N-1` |
+| `timeout` | unlimited | `oneshot` and `cron` only: a run that takes longer gets `stop_signal`, then `SIGKILL` after `stop_timeout`, and fails with code 124 |
+
+### Secrets
+
+By default every service inherits the whole container environment, including the secrets loaded from
+[`FILE__NAME` and `NAME_FILE`](#environment). Listing a variable in `secrets` reserves it for the services that
+list it; several can share one:
+
+```yaml
+# web.yaml                          # worker.yaml
+secrets: [DB_PASSWORD, SESSION_KEY] # secrets: [DB_PASSWORD]
+```
+
+Here no other service gets either variable, and `worker` does not get `SESSION_KEY`. It works for any variable,
+however it was set. ct refuses to start if a listed one is missing. Variables nobody lists still reach every
+service, and main (the container `CMD`) and hooks get all of them. Exec probes, `pre_stop`, templates and
+`ct run` see what their service sees; `${VAR}` in the configuration can use any variable.
 
 ### Dependencies and preparation
 
@@ -174,7 +230,7 @@ Official Caddy images before 2.11 give the binary the file capability `cap_net_b
 | `on_change` | `restart` | `restart` or a signal name, e.g. `SIGHUP` to make the service reload |
 | `logs` | | globs of log files to follow; their new lines go to stdout as the service's output. Files present at start are followed from their end, new files from their beginning |
 
-`restart`, `restart_delay`, `restart_limit`, `ready`, `live`, `replicas`, `pre_stop` and `watch` are only valid for `longrun` services.
+`restart`, `restart_delay`, `restart_limit`, `ready`, `live`, `replicas`, `pre_stop` and `watch` are only valid for `longrun` services; `timeout`, for `oneshot` and `cron`.
 
 ## Probes
 
@@ -186,6 +242,7 @@ A probe has exactly one of:
 | `http: http://host[:port]/path` | the response status is below 400 (HTTP/1.0, no redirects) |
 | `file: /path` | the file exists |
 | `exec: [cmd, args]` | the command exits 0; it runs with the service's user and environment |
+| `notify: true` | `ready` only: the service sends `READY=1` to `$NOTIFY_SOCKET`, systemd's `sd_notify` protocol |
 
 ```yaml
 ready: {http: "http://127.0.0.1:8080/health", timeout: 30s}              # timeout: total wait
@@ -197,6 +254,10 @@ live:  {exec: [pg_isready, -q], interval: 10s, timeout: 5s, failures: 3}  # time
 | `timeout` | total time to become ready (default 30 s); checks run every 250 ms | limit of each check (default 5 s) |
 | `interval` | n/a | time between checks (default 10 s) |
 | `failures` | n/a | consecutive failures before a restart (default 3) |
+
+`notify` suits services with nothing to probe, such as queue workers, and those that share a port with another
+instance. The program must support it (`Type=notify` in its systemd unit is a good sign). Each instance gets its
+own socket, next to the control socket; messages other than `READY=1` are ignored.
 
 `ready` runs again after every restart, and `health` reports the service as not ready until it passes.
 If a service never becomes ready on its first start, it shows as `failed`; its dependents (main depends on
@@ -211,7 +272,7 @@ left in its process group is killed, so a restart never competes with stray work
 container with the task's exit code. `ctl start` runs a finished oneshot again.
 
 **cron** services run at each activation of `schedule`. A run still going when the next activation comes makes
-that activation skip. `ctl start` runs the job now.
+that activation skip, so give jobs that may hang a `timeout`. `ctl start` runs the job now.
 
 **main** is the container `CMD`, if any. It depends on every other service, keeps ct's stdin and process
 group (so `docker run -it` works) and is `critical`: the container exits with its exit code. Signals that do
@@ -224,7 +285,7 @@ with the code of the last service that exited. Cron jobs alone keep it running u
 **Shutdown.** `SIGTERM`, `SIGINT` or `SIGQUIT` (also during init hooks), main exiting, a critical service
 ending, or a failed oneshot stop every service: `pre_stop`, then `stop_signal`, then `SIGKILL` after
 `stop_timeout`. A service stops once everything that depends on it has stopped; independent services stop in
-parallel. As PID 1, ct finally sends `SIGTERM` and, after 2 s, `SIGKILL` to any process left. Then the
+parallel. Pending [event hooks](extending.md#events) finish, for at most `shutdown_timeout`. As PID 1, ct finally sends `SIGTERM` and, after 2 s, `SIGKILL` to any process left. Then the
 finish hooks run.
 
 Docker kills the container 10 s after `docker stop` by default. If your longest dependency chain of
@@ -260,8 +321,8 @@ Docker kills the container 10 s after `docker stop` by default. If your longest 
 | `CT_DIR` | configuration directory (default `/etc/ct`) |
 | `CT_SOCKET` | control socket (default `/run/ct.sock`, or `/tmp/ct.sock` when `/run` is not writable) |
 
-ct sets `CT_INSTANCE` for replicas, `CT_PHASE` and `CT_EXIT_CODE` for hooks, and
-`CT_ACTIVE` so that a nested `ct cmd` only execs `cmd`.
+ct sets `CT_INSTANCE` for replicas, `CT_PHASE` and `CT_EXIT_CODE` for hooks, the variables of
+[event hooks](extending.md#events), and `CT_ACTIVE` so that a nested `ct cmd` only execs `cmd`.
 
 ## Logs
 

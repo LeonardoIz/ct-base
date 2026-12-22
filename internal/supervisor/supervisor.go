@@ -47,6 +47,14 @@ type Supervisor struct {
 	active   atomic.Int32  // non-cron services not finished yet
 	lastCode atomic.Int32
 	rings    sync.Map // source name -> *ring, for ctl logs
+
+	ctlPath   string // control socket, "" if disabled
+	notifySeq atomic.Int64
+
+	events    chan event // for hooks/event.d, see events.go
+	evPending atomic.Int32
+	evMu      sync.Mutex
+	alerts    map[string]int // service name -> severity of its last event; guarded by evMu
 }
 
 type svc struct {
@@ -111,6 +119,8 @@ func Run(cfg *config.Config, verbose bool) int {
 		byName:  map[string]*svc{},
 		fatal:   make(chan int, len(cfg.Services)+1),
 		idle:    make(chan struct{}, 1),
+		events:  make(chan event, 64),
+		alerts:  map[string]int{},
 	}
 	sv.ctx, sv.cancel = context.WithCancel(context.Background())
 
@@ -145,6 +155,7 @@ func Run(cfg *config.Config, verbose bool) int {
 		}
 	}
 	sv.listen()
+	go sv.runEvents()
 
 	code := 0
 	if err := sv.openSockets(cfg.Services); err != nil {
@@ -344,6 +355,7 @@ func (sv *Supervisor) run(s *svc) {
 		if s.ctx.Err() == nil {
 			sv.errf("%s: %v, aborting", s.Name, err)
 			s.setReady(false)
+			sv.alert(evFailed, s.Name, -1, err.Error())
 			sv.die(1)
 		}
 		return
@@ -407,9 +419,11 @@ func (sv *Supervisor) instance(s *svc) {
 				sv.logf("%s: done", s.Name)
 				s.setReady(true)
 				s.setState("done")
+				sv.alert(evRecovered, s.Name, 0, "done")
 				return
 			}
 			sv.errf("%s: oneshot failed with code %d", s.Name, code)
+			sv.alert(evFailed, s.Name, code, fmt.Sprintf("oneshot failed with code %d", code))
 			s.setReady(false)
 			s.setState("failed")
 			if s.runs.Load() <= 1 { // first run (0 if it could not even start)
@@ -422,6 +436,9 @@ func (sv *Supervisor) instance(s *svc) {
 			s.setReady(false)
 			s.setState("exited")
 			sv.lastCode.Store(int32(code))
+			if code != 0 {
+				sv.alert(evFailed, s.Name, code, fmt.Sprintf("exited with code %d", code))
+			}
 			if s.Critical {
 				sv.logf("%s: exited with code %d, stopping container", s.Name, code)
 				sv.die(code)
@@ -438,17 +455,19 @@ func (sv *Supervisor) instance(s *svc) {
 				s.setReady(false)
 				s.setState("failed")
 				sv.lastCode.Store(int32(code))
+				sv.alert(evFailed, s.Name, code, fmt.Sprintf("exited with code %d after %d restarts in %v, giving up", code, s.LimitBurst, s.LimitWindow))
 				if s.Critical {
 					sv.die(code)
 				}
 				return
 			}
 		}
-		if time.Since(started) > 10*time.Second {
+		if time.Since(started) > stableAfter {
 			backoff = s.RestartDelay
 		}
 		s.setState("restarting")
 		sv.errf("%s: exited with code %d, restarting in %v", s.Name, code, backoff)
+		sv.alert(evRestarting, s.Name, code, fmt.Sprintf("exited with code %d, restarting", code))
 		select {
 		case <-time.After(backoff):
 		case <-s.wake: // ctl restart skips the backoff; ctl stop parks the service
@@ -509,8 +528,10 @@ func (sv *Supervisor) cron(s *svc) {
 		s.code.Store(int32(code))
 		if err != nil || code != 0 {
 			sv.errf("%s: run failed with code %d %v", s.Name, code, errOrEmpty(err))
+			sv.alert(evFailed, s.Name, code, fmt.Sprintf("run failed with code %d", code))
 		} else {
 			sv.logf("%s: run done", s.Name)
+			sv.alert(evRecovered, s.Name, 0, "run done")
 		}
 		s.setState("scheduled")
 	}
@@ -541,6 +562,18 @@ func (sv *Supervisor) exec(s *svc) (int, error) {
 		argv0, argv, cred = "/proc/self/exe", setprivArgv(s.Service, s.Exec), nil
 	} else if argv0, err = lookPath(s.Exec[0], envLookup(env, "PATH")); err != nil {
 		return 127, err
+	}
+
+	var notified <-chan struct{}
+	if s.Ready != nil && s.Ready.Notify {
+		n, err := sv.openNotify(s.User)
+		if err != nil {
+			return 126, fmt.Errorf("notify socket: %w", err)
+		}
+		defer n.close()
+		notified = n.ready
+		env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "NOTIFY_SOCKET=") })
+		env = append(env, "NOTIFY_SOCKET="+n.path)
 	}
 
 	stdin := sv.devnull
@@ -595,22 +628,51 @@ func (sv *Supervisor) exec(s *svc) (int, error) {
 			s.setReady(true)
 			s.setState("ready")
 			sv.startLive(s, pid)
+			sv.recoverLater(s, pid)
 		} else {
 			s.setState("starting")
-			go sv.probeReady(s, pid)
+			go sv.probeReady(s, pid, notified)
 		}
 	} else {
 		s.setState("running")
 	}
 
-	ws := <-ch
+	ws, timedOut := sv.waitExit(s, pid, ch)
 	if !s.Main {
 		// Like systemd's control-group kill mode: whatever the service left behind in its
 		// process group (workers, a stuck child holding the port) goes with it.
 		syscall.Kill(-pid, syscall.SIGKILL)
 	}
 	s.pid.Store(0)
+	if timedOut {
+		return 124, nil // like timeout(1), whatever the process made of the signal
+	}
 	return exitCode(ws), nil
+}
+
+// waitExit waits for process pid of s. Past the service's timeout it sends stop_signal and,
+// after stop_timeout, SIGKILL.
+func (sv *Supervisor) waitExit(s *svc, pid int, ch <-chan syscall.WaitStatus) (ws syscall.WaitStatus, timedOut bool) {
+	if s.Timeout == 0 {
+		return <-ch, false
+	}
+	t := time.NewTimer(s.Timeout)
+	defer t.Stop()
+	select {
+	case ws = <-ch:
+		return ws, false
+	case <-t.C:
+	}
+	sv.errf("%s: timed out after %v, stopping", s.Name, s.Timeout)
+	syscall.Kill(-pid, s.Signal())
+	select {
+	case ws = <-ch:
+	case <-time.After(s.StopTimeout):
+		sv.errf("%s: did not stop after %v, killing", s.Name, s.StopTimeout)
+		syscall.Kill(-pid, syscall.SIGKILL)
+		ws = <-ch
+	}
+	return ws, true
 }
 
 // setprivArgv returns the `ct setpriv` command that runs argv with s's hardening.
@@ -688,15 +750,27 @@ func (sv *Supervisor) runExec(s *svc, argv []string, timeout time.Duration, logA
 }
 
 // probeReady waits for instance pid of s to pass its ready probe. The first instance
-// settles dependents; later ones (restarts) only update the state.
-func (sv *Supervisor) probeReady(s *svc, pid int) {
+// settles dependents; later ones (restarts) only update the state. notified is closed when
+// the instance reports itself ready; only for ready.notify, nil otherwise.
+func (sv *Supervisor) probeReady(s *svc, pid int, notified <-chan struct{}) {
+	passed := func() bool { return sv.check(s, s.Ready, min(5*time.Second, s.Ready.Timeout)) }
+	if s.Ready.Notify {
+		passed = func() bool {
+			select {
+			case <-notified:
+				return true
+			default:
+				return false
+			}
+		}
+	}
 	first := !s.settled()
 	deadline := time.Now().Add(s.Ready.Timeout)
 	for {
 		if int(s.pid.Load()) != pid || s.ctx.Err() != nil {
 			return
 		}
-		if sv.check(s, s.Ready, min(5*time.Second, s.Ready.Timeout)) {
+		if passed() {
 			if int(s.pid.Load()) != pid {
 				return
 			}
@@ -704,10 +778,16 @@ func (sv *Supervisor) probeReady(s *svc, pid int) {
 			s.setReady(true)
 			s.setState("ready")
 			sv.startLive(s, pid)
+			sv.recoverLater(s, pid)
 			return
 		}
 		if time.Now().After(deadline) {
 			sv.errf("%s: not ready after %v", s.Name, s.Ready.Timeout)
+			name := evUnhealthy
+			if first {
+				name = evFailed
+			}
+			sv.alert(name, s.Name, -1, fmt.Sprintf("not ready after %v", s.Ready.Timeout))
 			if first {
 				s.setReady(false)
 				if s.Critical {
@@ -720,6 +800,7 @@ func (sv *Supervisor) probeReady(s *svc, pid int) {
 		}
 		select {
 		case <-time.After(250 * time.Millisecond):
+		case <-notified:
 		case <-s.ctx.Done():
 			return
 		}
@@ -752,6 +833,7 @@ func (sv *Supervisor) live(s *svc, pid int) {
 		sv.errf("%s: liveness check failed (%d/%d)", s.Name, fails, s.Live.Failures)
 		if fails >= s.Live.Failures {
 			sv.errf("%s: not live, restarting", s.Name)
+			sv.alert(evUnhealthy, s.Name, -1, fmt.Sprintf("%d liveness checks failed, restarting", fails))
 			sv.kill(s, true)
 			return
 		}
@@ -960,6 +1042,7 @@ func (sv *Supervisor) shutdown(sig syscall.Signal) {
 		})
 	}
 	wg.Wait()
+	sv.drainEvents() // before the stray processes, which include a running event hook
 	if os.Getpid() == 1 {
 		// Anything left in the container (daemonised strays) gets a last chance, then SIGKILL.
 		syscall.Kill(-1, syscall.SIGTERM)

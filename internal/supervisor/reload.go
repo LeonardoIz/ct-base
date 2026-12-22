@@ -44,6 +44,9 @@ func (sv *Supervisor) reload() (string, error) {
 	if err := CheckSchemes(cfg); err != nil {
 		return "", err
 	}
+	if err := CheckSecrets(cfg); err != nil {
+		return "", err
+	}
 	// New sockets open before anything stops; sockets whose address is unchanged stay open.
 	if err := sv.openSockets(cfg.Services); err != nil {
 		return "", err

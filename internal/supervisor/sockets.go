@@ -178,15 +178,7 @@ func openSocket(k config.Socket, user string) (*os.File, error) {
 	case "unix":
 		os.MkdirAll(filepath.Dir(addr), 0o755) // dirs: runs later, after the sockets open
 		os.Remove(addr)                        // left over from an earlier run
-		// bind gives the file the mode of the socket's inode minus the umask, so it never has
-		// more permissions than k.ModeBits; setSocketFile adds those the umask removed.
-		lc.Control = func(_, _ string, c syscall.RawConn) error {
-			var err error
-			if cerr := c.Control(func(fd uintptr) { err = syscall.Fchmod(int(fd), uint32(k.ModeBits)) }); cerr != nil {
-				return cerr
-			}
-			return os.NewSyscallError("fchmod", err)
-		}
+		lc.Control = socketMode(k.ModeBits)    // setSocketFile adds the bits the umask removes
 		c, err = lc.Listen(context.Background(), network, addr)
 	default:
 		c, err = lc.Listen(context.Background(), family(network, addr), addr)

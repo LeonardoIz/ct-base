@@ -19,8 +19,8 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM build AS testsvc
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/testsvc ./test/e2e/testsvc \
- && mkdir -p /out/hooks/init.d /out/hooks/finish.d \
- && ln -s /usr/bin/testsvc /out/hooks/init.d/10-hook && ln -s /usr/bin/testsvc /out/hooks/finish.d/10-hook
+ && mkdir -p /out/hooks/init.d /out/hooks/event.d /out/hooks/finish.d \
+ && ln -s /usr/bin/testsvc /out/hooks/init.d/10-hook && ln -s /usr/bin/testsvc /out/hooks/event.d/10-hook && ln -s /usr/bin/testsvc /out/hooks/finish.d/10-hook
 
 # Minimal rootfs shared by scratch and distroless: users, CA bundle, tzdata, /tmp, /run, config dir.
 FROM --platform=$BUILDPLATFORM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS rootfs

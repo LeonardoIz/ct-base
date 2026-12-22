@@ -75,6 +75,10 @@ dependencies and cycles, probe and wait targets, users, executables on each serv
 probes, `pre_stop`), template sources, directory owners and hook permissions. Prints `ok: N services` and
 exits 0, or prints the problems and exits 1.
 
+A service that needs a [variable](configuration.md#variables) that is not set, as is normal in a build, gets a
+warning and only its keys, name and dependencies are checked. Set the variable for the check, or give it a
+default, to check the service in full.
+
 ## wait
 
 ```sh

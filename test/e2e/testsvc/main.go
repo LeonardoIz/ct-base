@@ -10,6 +10,7 @@
 //	testsvc write FILE TEXT      write TEXT and a newline to FILE
 //	testsvc serve-fds STATUS     serve HTTP / UDP echo on the systemd-style inherited sockets
 //	testsvc load URL DUR N       GET URL from N workers for DUR, new connection each; report failures
+//	testsvc notify FILE          write $KIT_SECRET to FILE, send READY=1 to $NOTIFY_SOCKET, sleep
 //	testsvc udp ADDR MSG         send MSG and print the reply
 //
 // Invoked through a symlink ending in "hook", it writes $CT_EXIT_CODE to /tmp/hook-$CT_PHASE.
@@ -57,6 +58,13 @@ func main() {
 		n, err := strconv.Atoi(os.Args[4])
 		must(err)
 		load(os.Args[2], dur, n)
+	case "notify":
+		must(os.WriteFile(os.Args[2], []byte("secret="+os.Getenv("KIT_SECRET")+"\n"), 0o644))
+		c, err := net.Dial("unixgram", os.Getenv("NOTIFY_SOCKET"))
+		must(err)
+		_, err = c.Write([]byte("READY=1"))
+		must(err)
+		waitTerm()
 	case "udp":
 		c, err := net.Dial("udp", os.Args[2])
 		must(err)

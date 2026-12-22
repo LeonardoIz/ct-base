@@ -7,7 +7,7 @@ name=ct-e2e-$$
 fail() { echo "FAIL: $*"; docker logs "$name" 2>&1 | tail -40; exit 1; }
 secret=$(mktemp); echo s3cret >"$secret"; chmod 644 "$secret"
 loadlog=$(mktemp)
-trap 'docker rm -f "$name" "$name-rootless" >/dev/null 2>&1 || true; rm -f "$secret" "$loadlog"' EXIT
+trap 'docker rm -f "$name" "$name-rootless" "$name-event" >/dev/null 2>&1 || true; rm -f "$secret" "$loadlog"' EXIT
 ex() { docker exec "$name" "$@"; }
 state() { ex ct ctl status | awk -v s="$1" '$1==s{print $2}'; }
 pidof_svc() { ex ct ctl status | awk -v s="$1" '$1==s{print $3}'; }
@@ -25,7 +25,7 @@ docker run -d --name "$name" "$@" --sysctl net.ipv4.ip_unprivileged_port_start=1
   -v "$secret:/run/secrets/kit_secret:ro" -e KIT_SECRET_FILE=/run/secrets/kit_secret "$img" >/dev/null
 retry 100 healthy "$name" || fail "Docker HEALTHCHECK never healthy"
 [ "$(ex ct health)" = ok ] || fail "ct health"
-for s in init:done web:ready priv:ready sock:ready kit-0:ready kit-1:ready main:ready; do
+for s in init:done web:ready priv:ready sock:ready kit-0:ready kit-1:ready note:ready main:ready; do
   is_state "${s%%:*}" "${s#*:}" || fail "state of ${s%%:*}: $(ex ct ctl status)"
 done
 
@@ -88,6 +88,7 @@ if grep -q '^opt' <<<"$st"; then fail "disabled service opt is running"; fi
 [[ "$(ex testsvc stat /data/kit/old)" == 1234:2345:* ]] || fail "dirs recursive: $(ex testsvc stat /data/kit/old)"
 [ "$(ex testsvc stat /run/kit/kit.conf)" = 1234:2345:600 ] || fail "template owner/mode: $(ex testsvc stat /run/kit/kit.conf)"
 [ "$(ex testsvc cat /run/kit/kit.conf)" = "greeting=hola secret=s3cret" ] || fail "template: $(ex testsvc cat /run/kit/kit.conf)"
+[ "$(ex testsvc cat /tmp/note-env)" = "secret=" ] || fail "note got a secret it does not list: $(ex testsvc cat /tmp/note-env)"
 json=$(ex ct ctl status --json)
 grep -q '"name":"kit-1","type":"longrun","state":"ready","healthy":true' <<<"$json" || fail "status --json: $json"
 
@@ -120,6 +121,10 @@ ex ct run kit-1 -- testsvc id /tmp/id-run || fail "ct run"
 docker stop -t 10 "$name" >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' "$name")" = 0 ] || fail "exit code after docker stop"
 [ "$(docker cp "$name:/tmp/hook-finish" - | tar -xO)" = 0 ] || fail "finish hook did not run"
+
+# Events: the failure that stops the container reaches the hooks before PID 1 kills what is left
+docker run --name "$name-event" "$@" -e KIT_SECRET=x "$img" testsvc no-such-mode >/dev/null 2>&1 && fail "failing main exited 0"
+[ "$(docker cp "$name-event:/tmp/hook-event" - | tar -xO)" = 1 ] || fail "event hook did not run"
 
 # Rootless: ct itself runs as uid 1000, the control socket falls back to /tmp.
 docker run -d --name "$name-rootless" "$@" --user 1000:1000 -e CT_DIR=/etc/ct-rootless --health-interval=1s "$img" >/dev/null

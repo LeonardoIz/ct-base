@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -63,6 +64,9 @@ func serviceEnv(s *config.Service) ([]string, *syscall.Credential, error) {
 			if !s.Main {
 				continue
 			}
+		}
+		if slices.Contains(s.Hidden, k) {
+			continue
 		}
 		set(k, v)
 	}
@@ -181,6 +185,18 @@ func CheckSchemes(cfg *config.Config) error {
 	return nil
 }
 
+// CheckSecrets reports a secret that a service lists and the container does not have.
+func CheckSecrets(cfg *config.Config) error {
+	for _, s := range cfg.Services {
+		for _, k := range s.Secrets {
+			if _, ok := os.LookupEnv(k); !ok {
+				return fmt.Errorf("service %q: secret %s is not set (as %s, %s_FILE=%s… or FILE__%s)", s.Name, k, k, k, secretsDir, k)
+			}
+		}
+	}
+	return nil
+}
+
 // httpOK does a plain HTTP/1.0 GET and accepts any status below 400.
 // shortcut: no redirects; net/http would add ~3 MB to the binary for a local probe.
 func httpOK(raw string) bool {
@@ -251,7 +267,7 @@ func probeExec(p *config.Probe) []string {
 
 // CheckHooks reports hook files that would be skipped because they are not executable.
 func CheckHooks(dir string) error {
-	for _, phase := range []string{"init", "finish"} {
+	for _, phase := range []string{"init", "event", "finish"} {
 		files, _ := filepath.Glob(filepath.Join(dir, "hooks", phase+".d", "*"))
 		for _, f := range files {
 			if fi, err := os.Stat(f); err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 == 0 {

@@ -3,6 +3,7 @@ exec: [testsvc, sleep]
 user: app
 replicas: 2
 env: {GREETING: hola}
+secrets: [KIT_SECRET]
 dirs: [{path: /data/kit, mode: "0750", recursive: true}]
 templates: [{src: /etc/kit.conf.tmpl, dst: /run/kit/kit.conf, mode: "0600"}]
 wait: ["http://127.0.0.1:8080/health"]
