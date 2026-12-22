@@ -2,7 +2,7 @@
 # app; there is still no /bin/sh in the variants without a shell.
 ARG BASE MOD
 FROM ${MOD} AS mod
-FROM busybox:1.37-musl AS busybox
+FROM busybox:1.38-musl AS busybox
 RUN mkdir -p /test/www && cp /bin/busybox /test/ && echo "test page" >/test/www/index.html
 FROM ${BASE}
 COPY --from=busybox /test /test
