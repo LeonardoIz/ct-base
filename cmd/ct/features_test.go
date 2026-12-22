@@ -164,10 +164,14 @@ func TestEventHooks(t *testing.T) {
 func TestEventRecovered(t *testing.T) {
 	f := newFixture(t, map[string]string{
 		"web": "exec: [sh, -c, 'echo x >> $D/runs; exec sleep 30']\nrestart: always\nrestart_delay: 20ms\n",
+		// Up, but its liveness checks fail until the file exists.
+		"sick": "exec: [sleep, '30']\nrestart: always\nrestart_delay: 20ms\nlive: {exec: [sh, -c, 'test -f $D/ok'], interval: 300ms, failures: 1000}\n",
 	})
 	f.hook("event", "10-record", recordEvent)
 	c, se := f.startMain()
-	waitFor(t, "web up", func() bool { return f.state("web") == "ready" })
+	waitFor(t, "services up", func() bool { return f.state("web") == "ready" && f.state("sick") == "ready" })
+	f.ctl("ctl", "signal", "sick", "KILL")
+	waitFor(t, "sick event", func() bool { return strings.Contains(f.read("events"), "restarting sick 137") })
 	f.ctl("ctl", "signal", "web", "KILL")
 	waitFor(t, "restarting event", func() bool { return strings.Contains(f.read("events"), "restarting web 137") })
 	if strings.Contains(f.read("events"), "recovered") {
@@ -175,10 +179,15 @@ func TestEventRecovered(t *testing.T) {
 	}
 	time.Sleep(10 * time.Second) // stableAfter
 	waitFor(t, "recovered event", func() bool { return strings.Contains(f.read("events"), "event recovered web  [running again]") })
+	if strings.Contains(f.read("events"), "recovered sick") {
+		t.Fatal("recovered while its liveness checks fail")
+	}
+	f.write("ok", "")
+	waitFor(t, "sick recovered", func() bool { return strings.Contains(f.read("events"), "event recovered sick  [live again]") })
 	c.Process.Signal(syscall.SIGTERM)
 	c.Wait()
-	if n := lines(filepath.Join(f.dir, "events")); n != 2 {
-		t.Fatalf("%d events, want 2 (a normal stop sends none)\n%s\n%s", n, f.read("events"), se)
+	if n := lines(filepath.Join(f.dir, "events")); n != 4 {
+		t.Fatalf("%d events, want 4 (a normal stop sends none)\n%s\n%s", n, f.read("events"), se)
 	}
 }
 

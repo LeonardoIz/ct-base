@@ -816,6 +816,7 @@ func (sv *Supervisor) startLive(s *svc, pid int) {
 // live checks a ready instance periodically and restarts it after enough failures in a row.
 func (sv *Supervisor) live(s *svc, pid int) {
 	fails := 0
+	started := time.Now()
 	for {
 		select {
 		case <-time.After(s.Live.Interval):
@@ -827,6 +828,9 @@ func (sv *Supervisor) live(s *svc, pid int) {
 		}
 		if sv.check(s, s.Live, s.Live.Timeout) {
 			fails = 0
+			if time.Since(started) > stableAfter {
+				sv.alert(evRecovered, s.Name, -1, "live again")
+			}
 			continue
 		}
 		fails++

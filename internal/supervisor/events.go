@@ -49,8 +49,12 @@ func (sv *Supervisor) alert(name, service string, code int, message string) {
 	}
 }
 
-// recoverLater sends "recovered" if instance pid of s stays up for a while.
+// recoverLater sends "recovered" if instance pid of s stays up for a while. For a service
+// with a live probe, being up is not enough: live sends it once a check passes.
 func (sv *Supervisor) recoverLater(s *svc, pid int) {
+	if s.Live != nil {
+		return
+	}
 	sv.evMu.Lock()
 	alert := sv.alerts[s.Name]
 	sv.evMu.Unlock()
