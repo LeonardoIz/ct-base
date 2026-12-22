@@ -351,6 +351,37 @@ func TestNestedCtInitOnlyExecs(t *testing.T) {
 	}
 }
 
+func TestSecondCtRefused(t *testing.T) {
+	f := newFixture(t, map[string]string{"bg": "type: oneshot\nexec: [sh, -c, 'echo x >> $D/runs']\n"})
+	sock := filepath.Join(f.dir, "ctl.sock")
+	// A socket file that nobody serves (left over from a killed ct) does not count.
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.SetUnlinkOnClose(false)
+	l.Close()
+	c, se := f.startMain()
+	waitFor(t, "main", func() bool { return f.state("main") == "ready" })
+	for _, args := range [][]string{{"typo"}, {"--", "true"}, nil} {
+		got, out := f.run(nil, args...)
+		expect(t, got, 1, out)
+		if !strings.Contains(out, "already running") {
+			t.Fatalf("ct %v: %s", args, out)
+		}
+	}
+	if got, out := f.run(nil, "version"); got != 0 {
+		t.Fatalf("ct version: %d %s", got, out)
+	}
+	if n, out := f.ctl("health"); n != 0 {
+		t.Fatalf("health after a refused ct: %s", out)
+	}
+	if n := lines(filepath.Join(f.dir, "runs")); n != 1 {
+		t.Fatalf("services ran %d times", n)
+	}
+	f.finish(c, se)
+}
+
 // waitFor polls cond every 50ms for up to 5s.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()

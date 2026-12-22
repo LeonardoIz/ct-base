@@ -86,6 +86,9 @@ func Main() {
 			return
 		case commands[a].run != nil:
 			os.Exit(commands[a].run(args[1:]))
+		case a == "version" && len(args) == 1:
+			fmt.Println("ct", Version)
+			return
 		case strings.HasPrefix(a, "-"):
 			fail("unknown flag %s\n%s", a, usage())
 		}
@@ -102,6 +105,15 @@ func runInit(args []string) int {
 			fail("%v", err)
 		}
 		fail("%v", syscall.Exec(path, args, os.Environ()))
+	}
+	if os.Getpid() != 1 && supervisor.Running() {
+		// e.g. `docker exec app ct typo`: a second ct would start every service again and take
+		// over the control socket. PID 1 is always the container's own ct.
+		what := ""
+		if len(args) > 0 {
+			what = fmt.Sprintf(" and %q is not one of its commands", args[0])
+		}
+		fail("ct is already running here%s; see ct --help (a separate ct needs its own CT_SOCKET)", what)
 	}
 	os.Setenv("CT_ACTIVE", "1")
 

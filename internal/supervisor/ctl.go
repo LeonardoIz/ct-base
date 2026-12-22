@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -22,6 +23,22 @@ func sockets() []string {
 		return []string{p}
 	}
 	return socketPaths
+}
+
+// Running reports whether another ct serves the control socket. A socket file left over from
+// an earlier run refuses connections; one that denies them belongs to a ct of another user.
+func Running() bool {
+	for _, p := range sockets() {
+		c, err := net.DialTimeout("unix", p, 2*time.Second)
+		if err == nil {
+			c.Close()
+			return true
+		}
+		if errors.Is(err, syscall.EACCES) {
+			return true
+		}
+	}
+	return false
 }
 
 // listen serves the control socket. Failure only disables `ct health` and `ctl`.

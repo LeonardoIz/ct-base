@@ -9,10 +9,13 @@ ct check [cmd args...]              validate the configuration
 ct wait [-t 30s] TARGET...          wait for tcp:host:port, http(s)://..., file:/path
 ct tmpl [IN [OUT]]                  expand ${VAR} templates
 ct setpriv [flags] -- cmd args      drop privileges and exec
-ct --version | --help
+ct version | --version | --help
 ```
 
 A `CMD` that is named like a subcommand (`health`, `wait`…) needs `--` in front: `ct -- wait`.
+
+Anything else is a command to supervise, so inside a container where ct already runs, `docker exec app ct typo`
+is an error: ct does not start a second time on the same control socket.
 
 ## health
 

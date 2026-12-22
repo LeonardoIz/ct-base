@@ -30,6 +30,10 @@ for s in init:done web:ready priv:ready sock:ready kit-0:ready kit-1:ready note:
   is_state "${s%%:*}" "${s#*:}" || fail "state of ${s%%:*}: $(ex ct ctl status)"
 done
 
+# a mistyped subcommand does not start a second ct nor take over the control socket
+ex ct typo >/dev/null 2>&1 && fail "a second ct started"
+[ "$(ex ct health)" = ok ] || fail "ct health after a mistyped subcommand"
+
 # PUID/PGID/UMASK and hooks
 [ "$(ex testsvc cat /tmp/id-init)" = "1234:2345:0027" ] || fail "PUID/PGID/UMASK: $(ex testsvc cat /tmp/id-init)"
 ex testsvc cat /tmp/hook-init >/dev/null || fail "init hook did not run"
