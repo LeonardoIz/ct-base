@@ -45,6 +45,9 @@ was killed. Use an external monitor for that. The mod adds about 6 MB to the ima
 | Telegram | `telegram://BOT_TOKEN@CHAT_ID`, e.g. `telegram://123456:ABC-DEF@987654`; group ids are negative; for a public channel, its name without `@` |
 | Webhook | any other `https://` or `http://` URL |
 
+ntfy is tested against a real server. Discord and Telegram have not been tried with real accounts yet, only their
+requests are tested, so send a test message first.
+
 Other services do not receive `NOTIFY_URL`, except main (the container `CMD`).
 
 A webhook gets a `POST` with this JSON. Slack and Mattermost show `text`:
