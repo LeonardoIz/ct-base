@@ -5,6 +5,8 @@ and versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-22
+
 ### Fixed
 
 - `ctl reload` applies changes to a socket's `reuseport` and `mode`, and to the `user` that owns a unix
@@ -106,6 +108,7 @@ First release.
 - Extension points: init/finish hooks, mods, compiled modules (`ctinit` package), and the `modules/https`
   module for `https://` probes.
 
+[0.4.2]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.4.2
 [0.4.1]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.4.1
 [0.4.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.4.0
 [0.3.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.3.0
