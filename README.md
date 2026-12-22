@@ -4,7 +4,7 @@ Container base images built around **ct**, a small init system and service super
 One static binary (~3.5 MB, no libc, no shell) that runs as PID 1, supervises one or many services and
 ships the utilities containers usually need. Images for `amd64` and `arm64`.
 
-> **Status:** v0.4.2. The configuration format may still change before 1.0; breaking changes are listed in the [changelog](CHANGELOG.md).
+> **Status:** v0.5.0. The configuration format may still change before 1.0; breaking changes are listed in the [changelog](CHANGELOG.md).
 
 ## Why
 
@@ -13,20 +13,21 @@ one declarative YAML file per service and no shell scripts:
 
 - **PID 1 done right:** zombie reaping, signal forwarding, exit codes, ordered shutdown.
 - **Supervision:** dependencies, readiness and liveness probes, restart policies with backoff and limits,
-  oneshot tasks, cron jobs, replicas.
+  oneshot tasks, cron jobs with timeouts, replicas, hooks on failures and recoveries.
 - **Preparation without scripts:** wait for other containers, create and chown directories, render config
-  templates, load Docker secrets.
+  templates, load Docker secrets and hand each one only to the services that need it.
 - **Operations:** `health` for `HEALTHCHECK`, a control socket (`status`, `logs -f`, `restart`, `reload`…),
   `run` to execute commands as a service would.
 - **Hardening:** per-service user, capabilities, `no_new_privs` and resource limits.
 - **Sockets:** ct opens listening sockets and passes them in (systemd socket activation), so ports stay
   open while a service restarts and privileged ports need no privileges.
-- **Extensible:** hooks, *mods* (drop-in images) and compiled-in Go modules.
+- **Extensible:** `${VAR}` in any setting, per-service override files, hooks, *mods* (drop-in images) and
+  compiled-in Go modules.
 
 ## Quick start
 
 ```dockerfile
-FROM ghcr.io/leonardoiz/ct-base:0.4-alpine
+FROM ghcr.io/leonardoiz/ct-base:0.5-alpine
 COPY app /app/server
 COPY services.d/ /etc/ct/services.d/
 RUN ["ct", "check", "/app/server"]   # fail the build on a bad config
@@ -65,10 +66,10 @@ docker exec app ct run worker-0 -- /app/server shell
 
 | Image | Based on | Contents |
 | --- | --- | --- |
-| `ghcr.io/leonardoiz/ct-base:0.4-scratch` | `scratch` | ct, CA certificates, tzdata, users |
-| `ghcr.io/leonardoiz/ct-base:0.4-distroless` | `gcr.io/distroless/static-debian13` | ct, CA certificates, tzdata, users |
-| `ghcr.io/leonardoiz/ct-base:0.4-alpine` | `alpine:3.25` | ct, tzdata, user `app` |
-| `ghcr.io/leonardoiz/ct-base:0.4-debian` | `debian:trixie-slim` | ct, CA certificates, tzdata, user `app` |
+| `ghcr.io/leonardoiz/ct-base:0.5-scratch` | `scratch` | ct, CA certificates, tzdata, users |
+| `ghcr.io/leonardoiz/ct-base:0.5-distroless` | `gcr.io/distroless/static-debian13` | ct, CA certificates, tzdata, users |
+| `ghcr.io/leonardoiz/ct-base:0.5-alpine` | `alpine:3.25` | ct, tzdata, user `app` |
+| `ghcr.io/leonardoiz/ct-base:0.5-debian` | `debian:trixie-slim` | ct, CA certificates, tzdata, user `app` |
 | `ghcr.io/leonardoiz/ct` | `scratch` | only `/ct`, to copy into any image |
 
 All `ct-base` images use ct as `ENTRYPOINT` and `ct health` as `HEALTHCHECK`.

@@ -2,10 +2,10 @@
 
 | Image | Based on | Shell | Use it for |
 | --- | --- | --- | --- |
-| `ghcr.io/leonardoiz/ct-base:0.4-scratch` | `scratch` | no | static binaries, smallest attack surface |
-| `ghcr.io/leonardoiz/ct-base:0.4-distroless` | `gcr.io/distroless/static-debian13` | no | static binaries that expect Debian's file layout |
-| `ghcr.io/leonardoiz/ct-base:0.4-alpine` | `alpine:3.25` | yes | anything that needs packages (`apk add`) |
-| `ghcr.io/leonardoiz/ct-base:0.4-debian` | `debian:trixie-slim` | yes | glibc software (`apt-get install`) |
+| `ghcr.io/leonardoiz/ct-base:0.5-scratch` | `scratch` | no | static binaries, smallest attack surface |
+| `ghcr.io/leonardoiz/ct-base:0.5-distroless` | `gcr.io/distroless/static-debian13` | no | static binaries that expect Debian's file layout |
+| `ghcr.io/leonardoiz/ct-base:0.5-alpine` | `alpine:3.25` | yes | anything that needs packages (`apk add`) |
+| `ghcr.io/leonardoiz/ct-base:0.5-debian` | `debian:trixie-slim` | yes | glibc software (`apt-get install`) |
 | `ghcr.io/leonardoiz/ct` | `scratch` | no | just `/ct`, to copy into any image |
 
 Every image is published for `linux/amd64` and `linux/arm64`, with an SBOM and build provenance attached.
@@ -30,8 +30,8 @@ is `scratch`, `distroless`, `alpine` or `debian`. `ghcr.io/leonardoiz/ct` uses t
 
 | `ct-base` | `ct` | Points to |
 | --- | --- | --- |
-| `X.Y.Z-alpine` | `X.Y.Z` | a release, e.g. `0.4.0-alpine` |
-| `X.Y-alpine` | `X.Y` | the latest patch release of `X.Y`, e.g. `0.4-alpine` |
+| `X.Y.Z-alpine` | `X.Y.Z` | a release, e.g. `0.5.0-alpine` |
+| `X.Y-alpine` | `X.Y` | the latest patch release of `X.Y`, e.g. `0.5-alpine` |
 | `alpine` | `latest` | the latest release |
 | `edge-alpine` | `edge` | the latest commit on `main` |
 
@@ -45,7 +45,7 @@ do not pin `edge` digests.
 Release images are signed with cosign (keyless, GitHub OIDC). Verifying needs cosign 3 or later; cosign 2 does not find the signatures:
 
 ```sh
-cosign verify ghcr.io/leonardoiz/ct-base:0.4.0-alpine \
+cosign verify ghcr.io/leonardoiz/ct-base:0.5.0-alpine \
   --certificate-identity-regexp 'https://github.com/LeonardoIz/ct-base/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -53,7 +53,7 @@ cosign verify ghcr.io/leonardoiz/ct-base:0.4.0-alpine \
 ## Writing an image
 
 ```dockerfile
-FROM ghcr.io/leonardoiz/ct-base:0.4-debian
+FROM ghcr.io/leonardoiz/ct-base:0.5-debian
 RUN apt-get update && apt-get install -y --no-install-recommends nginx php-fpm \
  && rm -rf /var/lib/apt/lists/*
 COPY ct/ /etc/ct/
@@ -71,7 +71,7 @@ RUN ["ct", "check"]
 
 ```dockerfile
 FROM node:22-slim
-COPY --from=ghcr.io/leonardoiz/ct:0.4 /ct /usr/bin/ct
+COPY --from=ghcr.io/leonardoiz/ct:0.5 /ct /usr/bin/ct
 ENTRYPOINT ["/usr/bin/ct"]
 HEALTHCHECK CMD ["/usr/bin/ct", "health"]
 CMD ["node", "server.js"]

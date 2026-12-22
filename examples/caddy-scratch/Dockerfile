@@ -1,7 +1,7 @@
 # A single hardened service on scratch: no shell, no libc, only ct and caddy.
 FROM caddy:2-alpine AS caddy
 
-FROM ghcr.io/leonardoiz/ct-base:0.4-scratch
+FROM ghcr.io/leonardoiz/ct-base:0.5-scratch
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 COPY rootfs/ /
 ENV XDG_DATA_HOME=/data XDG_CONFIG_HOME=/config
