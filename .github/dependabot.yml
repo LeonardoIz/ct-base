@@ -1,11 +1,11 @@
 version: 2
 updates:
   - package-ecosystem: gomod
-    directories: [/, /mods/backup/restic]
+    directories: [/, /mods/backup/restic, /mods/tailscale/tailscale]
     schedule: { interval: weekly }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: docker
-    directories: [/, /mods/backup, /mods/tunnel]
+    directories: [/, /mods, /mods/backup, /mods/notify, /mods/tailscale, /mods/tunnel]
     schedule: { interval: weekly }

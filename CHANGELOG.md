@@ -5,6 +5,10 @@ and versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Mods `ct-mod-notify` (messages when something fails) and `ct-mod-tailscale`. See [mods](mods).
+
 ## [0.5.1] - 2026-12-22
 
 ### Added

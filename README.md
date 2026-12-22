@@ -83,7 +83,7 @@ See [docs/images.md](docs/images.md) for users, tags, environment variables and 
 | [Commands](docs/commands.md) | `health`, `ctl`, `run`, `check`, `wait`, `tmpl`, `setpriv` |
 | [Images](docs/images.md) | variants, tags, users, environment variables |
 | [Extending](docs/extending.md) | hooks, mods, compiled modules, `https://` probes |
-| [Mods](mods) | ready-made add-ons: backups with restic, Cloudflare Tunnel |
+| [Mods](mods) | ready-made add-ons: backups with restic, failure notifications, Tailscale, Cloudflare Tunnel |
 | [Examples](examples) | nginx + php-fpm, a worker stack, caddy on scratch, tini mode, mods, modules |
 | [Contributing](CONTRIBUTING.md) | layout, tests, CI |
 | [Changelog](CHANGELOG.md) | changes per release |

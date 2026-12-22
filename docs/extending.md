@@ -46,7 +46,8 @@ finish first, within `shutdown_timeout`.
 
 ## Mods
 
-Ready to use: [backup](../mods/backup) (restic) and [tunnel](../mods/tunnel) (Cloudflare Tunnel). To write your own:
+Ready to use: [backup](../mods/backup) (restic), [notify](../mods/notify) (ntfy, Discord, Telegram, webhook),
+[tailscale](../mods/tailscale) and [tunnel](../mods/tunnel) (Cloudflare Tunnel). To write your own:
 
 A mod is a `FROM scratch` image holding files for `/etc/ct/` (services, hooks, templates) and any binaries
 they need. It is added at build time, so nothing is downloaded when the container starts:

@@ -1,0 +1,5 @@
+# ct-mod-notify works as hooks (hooks/init.d and hooks/event.d). This service never runs: it
+# lists NOTIFY_URL as a secret, which keeps it out of the environment of the other services.
+enabled: false
+exec: [ct-notify, test]
+secrets: [NOTIFY_URL]

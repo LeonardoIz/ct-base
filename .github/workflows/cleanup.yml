@@ -19,7 +19,7 @@ on:
         default: "600"
       packages:
         description: "Packages, space-separated"
-        default: "ct ct-base ct-mod-backup ct-mod-tunnel"
+        default: "ct ct-base ct-mod-backup ct-mod-notify ct-mod-tailscale ct-mod-tunnel"
 
 permissions:
   contents: read

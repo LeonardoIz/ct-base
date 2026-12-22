@@ -10,12 +10,12 @@ boxes=() # containers to remove at the end
 # The default builder sees local images, so each FROM can use the previous build.
 build() { docker buildx build --builder default --load -q "$@" >/dev/null; }
 build --target "ct-base-$variant" -t "ct-base-test:$variant" .
-build -f "mods/$mod/Dockerfile" -t "ct-mod-$mod:test" .
-build -f mods/test.Dockerfile --build-arg "BASE=ct-base-test:$variant" --build-arg "MOD=ct-mod-$mod:test" -t "$img" mods
+build -f "mods/$mod/Dockerfile" -t "ct-mod-$mod-build:$variant" .
+build -f mods/test.Dockerfile --build-arg "BASE=ct-base-test:$variant" --build-arg "MOD=ct-mod-$mod-build:$variant" -t "$img" mods
 
 fail() {
   echo "FAIL ($mod, $variant): $*"
-  for b in "${boxes[@]}"; do echo "--- $b"; docker logs "$b" 2>&1 | tail -30; done
+  for b in "${boxes[@]}"; do echo "--- $b"; docker logs "$b" 2>&1 | tail -"${LOG_LINES:-30}"; done
   exit 1
 }
 retry() { # retry N CMD...: run CMD every 0.2s until it succeeds, N times at most

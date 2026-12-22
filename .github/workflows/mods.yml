@@ -157,6 +157,8 @@ jobs:
         run: |
           case ${{ matrix.mod }} in
             backup) docker run --rm --platform linux/arm64 "$IMAGE" /usr/bin/restic version ;;
+            notify) docker run --rm --platform linux/arm64 "$IMAGE" /usr/bin/ct-notify help ;;
+            tailscale) docker run --rm --platform linux/arm64 "$IMAGE" /usr/bin/tailscale version ;;
             tunnel) docker run --rm --platform linux/arm64 "$IMAGE" /usr/bin/cloudflared version ;;
             *) echo "::error::no arm64 smoke test for ${{ matrix.mod }}"; exit 1 ;;
           esac

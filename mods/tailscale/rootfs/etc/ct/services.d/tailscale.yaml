@@ -1,0 +1,17 @@
+# ct-mod-tailscale. Settings: https://github.com/LeonardoIz/ct-base/tree/main/mods/tailscale
+# Change anything else from services.d/tailscale.d/*.yaml.
+exec: [ct-tailscale, run]
+enabled: "${TS_ENABLED:-true}"
+user: "65534:65534" # nobody
+caps: []
+no_new_privs: true
+secrets: [TS_AUTHKEY]
+env:
+  HOME: /tmp
+  TS_HOSTNAME: "${TS_HOSTNAME:?set it to the name of this container in the tailnet}"
+dirs:
+  - {path: /var/lib/tailscale, mode: "0700", recursive: true}
+  - {path: /var/run/tailscale, mode: "0755"}
+# No ready probe on purpose: the app must start even if Tailscale cannot be reached.
+live: {exec: [ct-tailscale, check], interval: 30s, timeout: 10s, failures: 4}
+restart: always
