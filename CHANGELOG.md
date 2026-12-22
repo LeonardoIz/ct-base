@@ -5,9 +5,24 @@ and versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
 ### Added
 
-- Mods `ct-mod-notify` (messages when something fails) and `ct-mod-tailscale`. See [mods](mods).
+- `restart_mode: overlap`: `ctl restart` and `watch` start the new instance while the old one keeps serving, and
+  keep the old one if the new one fails. See
+  [Overlapping restarts](docs/configuration.md#overlapping-restarts).
+- `ctl status --json` has `failures`, `started_at`, `finished_at` and `succeeded_at`.
+- `secrets: ["NAME?"]`: a secret that may be missing.
+- Mods `ct-mod-notify` (messages when something fails), `ct-mod-tailscale` and `ct-mod-metrics` (Prometheus and
+  OpenTelemetry). See [mods](mods).
+- The published images are scanned for vulnerabilities every week.
+
+### Fixed
+
+- Starting an instance no longer changes the mode of `sockets` that other running processes share (replicas, or
+  services with the same `listen`). A server could get stuck in `accept`, ignore `stop_signal` until
+  `stop_timeout` and lose a connection.
 
 ## [0.5.1] - 2026-12-22
 
@@ -141,6 +156,7 @@ First release.
 - Extension points: init/finish hooks, mods, compiled modules (`ctinit` package), and the `modules/https`
   module for `https://` probes.
 
+[0.6.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.6.0
 [0.5.1]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.5.1
 [0.5.0]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.5.0
 [0.4.2]: https://github.com/LeonardoIz/ct-base/releases/tag/v0.4.2

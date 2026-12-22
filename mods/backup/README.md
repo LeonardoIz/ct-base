@@ -4,7 +4,7 @@ Scheduled, encrypted and deduplicated backups with [restic](https://restic.net),
 (ct 0.5 or later), including scratch and distroless.
 
 ```dockerfile
-FROM ghcr.io/leonardoiz/ct-base:0.5-alpine
+FROM ghcr.io/leonardoiz/ct-base:0.6-alpine
 COPY --from=ghcr.io/leonardoiz/ct-mod-backup:1 / /
 ```
 

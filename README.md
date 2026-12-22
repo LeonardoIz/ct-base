@@ -27,7 +27,7 @@ one declarative YAML file per service and no shell scripts:
 ## Quick start
 
 ```dockerfile
-FROM ghcr.io/leonardoiz/ct-base:0.5-alpine
+FROM ghcr.io/leonardoiz/ct-base:0.6-alpine
 COPY app /app/server
 COPY services.d/ /etc/ct/services.d/
 RUN ["ct", "check", "/app/server"]   # fail the build on a bad config
@@ -66,10 +66,10 @@ docker exec app ct run worker-0 -- /app/server shell
 
 | Image | Based on | Contents |
 | --- | --- | --- |
-| `ghcr.io/leonardoiz/ct-base:0.5-scratch` | `scratch` | ct, CA certificates, tzdata, users |
-| `ghcr.io/leonardoiz/ct-base:0.5-distroless` | `gcr.io/distroless/static-debian13` | ct, CA certificates, tzdata, users |
-| `ghcr.io/leonardoiz/ct-base:0.5-alpine` | `alpine:3.25` | ct, tzdata, user `app` |
-| `ghcr.io/leonardoiz/ct-base:0.5-debian` | `debian:trixie-slim` | ct, CA certificates, tzdata, user `app` |
+| `ghcr.io/leonardoiz/ct-base:0.6-scratch` | `scratch` | ct, CA certificates, tzdata, users |
+| `ghcr.io/leonardoiz/ct-base:0.6-distroless` | `gcr.io/distroless/static-debian13` | ct, CA certificates, tzdata, users |
+| `ghcr.io/leonardoiz/ct-base:0.6-alpine` | `alpine:3.25` | ct, tzdata, user `app` |
+| `ghcr.io/leonardoiz/ct-base:0.6-debian` | `debian:trixie-slim` | ct, CA certificates, tzdata, user `app` |
 | `ghcr.io/leonardoiz/ct` | `scratch` | only `/ct`, to copy into any image |
 
 All `ct-base` images use ct as `ENTRYPOINT` and `ct health` as `HEALTHCHECK`.
@@ -83,7 +83,7 @@ See [docs/images.md](docs/images.md) for users, tags, environment variables and 
 | [Commands](docs/commands.md) | `health`, `ctl`, `run`, `check`, `wait`, `tmpl`, `setpriv` |
 | [Images](docs/images.md) | variants, tags, users, environment variables |
 | [Extending](docs/extending.md) | hooks, mods, compiled modules, `https://` probes |
-| [Mods](mods) | ready-made add-ons: backups with restic, failure notifications, Tailscale, Cloudflare Tunnel |
+| [Mods](mods) | ready-made add-ons: backups with restic, failure notifications, Prometheus and OpenTelemetry metrics, Tailscale, Cloudflare Tunnel |
 | [Examples](examples) | nginx + php-fpm, a worker stack, caddy on scratch, tini mode, mods, modules |
 | [Contributing](CONTRIBUTING.md) | layout, tests, CI |
 | [Changelog](CHANGELOG.md) | changes per release |

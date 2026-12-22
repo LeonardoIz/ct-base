@@ -4,7 +4,7 @@ Sends a message when a service fails, restarts, is unhealthy or recovers, to ntf
 webhook. For any ct-base image (ct 0.5.1 or later), including scratch and distroless.
 
 ```dockerfile
-FROM ghcr.io/leonardoiz/ct-base:0.5-alpine
+FROM ghcr.io/leonardoiz/ct-base:0.6-alpine
 COPY --from=ghcr.io/leonardoiz/ct-mod-notify:1 / /
 ```
 

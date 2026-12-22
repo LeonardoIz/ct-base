@@ -1,6 +1,6 @@
 # Runs as nonroot (uid 65532) with no capabilities: ct opens ports 80 and 443 (tcp, and udp
 # for HTTP/3) as root and passes them in. They stay open across restarts, so new connections
-# wait for the next caddy instead of being refused. The Caddyfile binds them as fd/3..fdgram/5.
+# are never refused. The Caddyfile binds them as fd/3..fdgram/5.
 exec: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
 user: nonroot
 caps: []
@@ -13,8 +13,11 @@ sockets:
   - {name: http, listen: "tcp:[::]:80"}
   - {name: https, listen: "tcp:[::]:443"}
   - {name: h3, listen: "udp:[::]:443"}
+# A restart starts the new caddy first and stops the old one once the new one reports that it
+# is ready (caddy speaks sd_notify). With a broken Caddyfile, the old one stays.
+restart_mode: overlap
+ready: {notify: true}
 # http, not tcp: a tcp probe against a socket ct holds always succeeds.
-ready: {http: "http://127.0.0.1/healthz"}
 live: {http: "http://127.0.0.1/healthz", interval: 15s}
 restart: always
 restart_delay: 250ms
