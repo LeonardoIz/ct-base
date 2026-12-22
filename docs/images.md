@@ -30,7 +30,7 @@ is `scratch`, `distroless`, `alpine` or `debian`. `ghcr.io/leonardoiz/ct` uses t
 
 | `ct-base` | `ct` | Points to |
 | --- | --- | --- |
-| `X.Y.Z-alpine` | `X.Y.Z` | a release, e.g. `0.6.0-alpine` |
+| `X.Y.Z-alpine` | `X.Y.Z` | a release, e.g. `0.6.1-alpine` |
 | `X.Y-alpine` | `X.Y` | the latest patch release of `X.Y`, e.g. `0.6-alpine` |
 | `alpine` | `latest` | the latest release |
 | `edge-alpine` | `edge` | the latest commit on `main` |
@@ -45,7 +45,7 @@ do not pin `edge` digests.
 Release images are signed with cosign (keyless, GitHub OIDC). Verifying needs cosign 3 or later; cosign 2 does not find the signatures:
 
 ```sh
-cosign verify ghcr.io/leonardoiz/ct-base:0.6.0-alpine \
+cosign verify ghcr.io/leonardoiz/ct-base:0.6.1-alpine \
   --certificate-identity-regexp 'https://github.com/LeonardoIz/ct-base/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
