@@ -56,6 +56,14 @@ func serviceEnv(s *config.Service) ([]string, *syscall.Credential, error) {
 	}
 	for _, kv := range os.Environ() {
 		k, v, _ := strings.Cut(kv, "=")
+		switch k {
+		case "LISTEN_FDS", "LISTEN_FDNAMES", "LISTEN_PID":
+			// Sockets passed to ct itself (podman, systemd) are not this service's; its own
+			// come from socketEnv. Main keeps them, as it would without ct.
+			if !s.Main {
+				continue
+			}
+		}
 		set(k, v)
 	}
 	var cred *syscall.Credential

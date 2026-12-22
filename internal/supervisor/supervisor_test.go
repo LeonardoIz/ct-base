@@ -40,3 +40,18 @@ func TestMakeDirRejectsSymlink(t *testing.T) {
 		t.Fatalf("parent got the restrictive mode %o", fi.Mode().Perm())
 	}
 }
+
+func TestSetSocketFileRejectsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := dir + "/target"
+	os.WriteFile(target, nil, 0o600)
+	os.Symlink(target, dir+"/a.sock")
+	for _, p := range []string{target, dir + "/a.sock"} {
+		if err := setSocketFile(p, 0o666, -1, -1); err == nil {
+			t.Errorf("%s was accepted as a socket", p)
+		}
+	}
+	if fi, _ := os.Stat(target); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("target was chmodded to %o", fi.Mode().Perm())
+	}
+}

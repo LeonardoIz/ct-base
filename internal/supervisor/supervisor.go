@@ -31,7 +31,7 @@ type Supervisor struct {
 
 	mu    sync.Mutex // guards procs and socks, and serialises spawn against reap/stop
 	procs map[int]chan syscall.WaitStatus
-	socks map[string]*os.File // listen address -> socket; lives as long as the container
+	socks map[string]*socket // listen address -> socket; lives as long as the container
 
 	smu      sync.RWMutex // guards order and byName, which ctl reload replaces
 	order    []*svc
@@ -107,7 +107,7 @@ func Run(cfg *config.Config, verbose bool) int {
 		verbose: verbose,
 		log:     &logger{json: cfg.LogFormat == "json", prefix: cfg.LogPrefix},
 		procs:   map[int]chan syscall.WaitStatus{},
-		socks:   map[string]*os.File{},
+		socks:   map[string]*socket{},
 		byName:  map[string]*svc{},
 		fatal:   make(chan int, len(cfg.Services)+1),
 		idle:    make(chan struct{}, 1),

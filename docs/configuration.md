@@ -122,8 +122,10 @@ before anyone accepts them; a low `restart_delay` keeps the first restart fast.
 | `mode` | `"0666"` | `unix` only. The socket file belongs to the service `user`; a stale file is replaced |
 
 Replicas share their service's sockets, as does any service that declares the same `listen`. `ctl reload`
-keeps a socket open while some service still declares its `listen`, and closes the rest. The implicit
-main service (the container `CMD`) has no sockets.
+keeps a socket open while some service still declares its `listen`, and closes the rest. Changes to
+`reuseport`, `mode` or the service `user` apply to the open socket, so queued connections are not lost; the
+exception is turning `reuseport` off on a TCP port, which Linux only enforces once the port has been closed
+(restart the container). The implicit main service (the container `CMD`) has no sockets.
 
 A `tcp` probe against one of these sockets always passes, because the kernel accepts the connection
 for the service. Use an `http` or `exec` probe for `ready` and `live`.

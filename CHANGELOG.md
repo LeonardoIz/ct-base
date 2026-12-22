@@ -5,6 +5,15 @@ and versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- `ctl reload` applies changes to a socket's `reuseport` and `mode`, and to the `user` that owns a unix
+  socket. Before, they were ignored while the address stayed the same. Queued connections are kept.
+- Services no longer inherit `LISTEN_FDS`, `LISTEN_FDNAMES` and `LISTEN_PID` when ct itself was started with
+  them (podman or systemd socket activation).
+- Opening a unix socket no longer changes ct's umask for a moment, which during a reload could affect files
+  created at the same time.
+
 ## [0.4.1] - 2026-12-22
 
 ### Changed

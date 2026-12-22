@@ -1051,6 +1051,76 @@ sockets:
 	f.finish(c, se)
 }
 
+// A reload applies changed socket settings to the open socket, keeping its queue.
+func TestReloadSocketSettings(t *testing.T) {
+	port := freePort(t)
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	f := newFixture(t, nil)
+	sock := filepath.Join(f.dir, "web.sock")
+	write := func(reuse bool, mode string) {
+		f.write("services.d/web.yaml", fmt.Sprintf(`exec: [sleep, '30']
+sockets:
+  - {name: http, listen: 'tcp:%s', reuseport: %t}
+  - {name: admin, listen: 'unix:%s', mode: '%s'}
+`, addr, reuse, sock, mode))
+	}
+	perm := func() os.FileMode {
+		fi, err := os.Lstat(sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi.Mode().Perm()
+	}
+	other := newFixture(t, map[string]string{
+		"web": fmt.Sprintf("exec: [sleep, '30']\nsockets: [{name: http, listen: 'tcp:%s', reuseport: true}]\n", addr),
+	})
+
+	write(false, "0600")
+	c, se := f.startMain("UMASK=027")
+	waitFor(t, "web ready", func() bool { return f.state("web") == "ready" })
+	if perm() != 0o600 {
+		t.Fatalf("mode %o, want 600", perm())
+	}
+	if n, out := other.run(nil, "true"); n != 1 || !strings.Contains(out, "address already in use") {
+		t.Fatalf("port shared without reuseport: %d %q", n, out)
+	}
+	queued, err := net.Dial("unix", sock) // nobody accepts it
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer queued.Close()
+
+	write(true, "0666") // wider than the umask allows
+	if n, out := f.ctl("ctl", "reload"); n != 0 || !strings.Contains(out, "changed: web") {
+		t.Fatalf("reload: %d %q\n%s", n, out, se)
+	}
+	if perm() != 0o666 {
+		t.Fatalf("mode after reload %o, want 666", perm())
+	}
+	n, out := other.run(nil, "true")
+	expect(t, n, 0, out)
+	queued.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+	if _, err := queued.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("queued connection dropped by reload: %v", err)
+	}
+	f.finish(c, se)
+}
+
+// LISTEN_* describing sockets passed to ct itself must not reach services.
+func TestInheritedListenEnv(t *testing.T) {
+	f := newFixture(t, map[string]string{
+		"init": "type: oneshot\nexec: [sh, -c, 'echo \"[$LISTEN_FDS$LISTEN_FDNAMES$LISTEN_PID]\" > $D/plain']\n",
+		"priv": "type: oneshot\nno_new_privs: true\nexec: [sh, -c, 'echo \"[$LISTEN_FDS$LISTEN_FDNAMES$LISTEN_PID]\" > $D/hardened']\n",
+	})
+	n, se := f.run([]string{"LISTEN_FDS=1", "LISTEN_FDNAMES=x", "LISTEN_PID=1"}, "sh", "-c", `test "$LISTEN_FDS" = 1`)
+	expect(t, n, 0, se)
+	for _, name := range []string{"plain", "hardened"} {
+		if b, _ := os.ReadFile(filepath.Join(f.dir, name)); string(b) != "[]\n" {
+			t.Errorf("%s service inherited LISTEN_*: %q", name, b)
+		}
+	}
+}
+
 func TestReusePort(t *testing.T) {
 	port := freePort(t)
 	svc := func(reuse bool) map[string]string {
