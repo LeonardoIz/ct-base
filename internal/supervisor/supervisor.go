@@ -74,6 +74,13 @@ type svc struct {
 	downReq    atomic.Bool   // ctl stop: stay down until ctl start
 	wake       chan struct{} // cuts a restart backoff short (ctl stop/restart)
 	counted    atomic.Bool   // counted in Supervisor.active
+
+	replace  chan chan error // overlapping restarts, see overlap.go
+	retiring sync.WaitGroup  // processes on their way out next to the current one
+
+	// For status --json. Unix seconds, 0 if it never happened.
+	startedAt, finishedAt, succeededAt atomic.Int64
+	failures                           atomic.Int32
 }
 
 func (s *svc) setState(st string) { s.state.Store(st) }
@@ -176,7 +183,7 @@ func Run(cfg *config.Config, verbose bool) int {
 
 func (sv *Supervisor) newSvc(c *config.Service) *svc {
 	s := &svc{Service: c, ready: make(chan struct{}), failed: make(chan struct{}),
-		done: make(chan struct{}), startCh: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
+		done: make(chan struct{}), startCh: make(chan struct{}, 1), wake: make(chan struct{}, 1), replace: make(chan chan error)}
 	s.ctx, s.cancel = context.WithCancel(sv.ctx)
 	s.setState("waiting")
 	return s
@@ -346,6 +353,7 @@ func (sv *Supervisor) spawn(argv0 string, argv []string, attr *syscall.ProcAttr)
 // waits for `ctl start`, so stopped and finished services can be started again.
 func (sv *Supervisor) run(s *svc) {
 	defer close(s.done)
+	defer s.retiring.Wait()
 	defer sv.setActive(s, false)
 
 	if !sv.waitDeps(s) {
@@ -412,6 +420,9 @@ func (sv *Supervisor) instance(s *svc) {
 				return
 			}
 			continue
+		}
+		if code != 0 {
+			s.failures.Add(1)
 		}
 
 		if s.Type == "oneshot" {
@@ -527,6 +538,7 @@ func (sv *Supervisor) cron(s *svc) {
 		}
 		s.code.Store(int32(code))
 		if err != nil || code != 0 {
+			s.failures.Add(1)
 			sv.errf("%s: run failed with code %d %v", s.Name, code, errOrEmpty(err))
 			sv.alert(evFailed, s.Name, code, fmt.Sprintf("run failed with code %d", code))
 		} else {
@@ -548,11 +560,12 @@ func shouldRestart(policy string, code int) bool {
 	return policy == "always" || (policy == "on-failure" && code != 0)
 }
 
-// exec runs one instance of s and blocks until it exits, returning its exit code.
-func (sv *Supervisor) exec(s *svc) (int, error) {
+// launch starts a process of s; as its current instance, unless there is one to overlap
+// with. On error it also returns the exit code to report.
+func (sv *Supervisor) launch(s *svc, current bool) (*proc, int, error) {
 	env, cred, err := serviceEnv(s.Service)
 	if err != nil {
-		return 126, err
+		return nil, 126, err
 	}
 	env = socketEnv(s.Service, env)
 	argv0, argv := "", s.Exec
@@ -561,19 +574,22 @@ func (sv *Supervisor) exec(s *svc) (int, error) {
 		// its own pid (exec keeps it) and execs the service.
 		argv0, argv, cred = "/proc/self/exe", setprivArgv(s.Service, s.Exec), nil
 	} else if argv0, err = lookPath(s.Exec[0], envLookup(env, "PATH")); err != nil {
-		return 127, err
+		return nil, 127, err
 	}
 
-	var notified <-chan struct{}
-	if s.Ready != nil && s.Ready.Notify {
-		n, err := sv.openNotify(s.User)
-		if err != nil {
-			return 126, fmt.Errorf("notify socket: %w", err)
+	p := &proc{}
+	started := false
+	defer func() {
+		if !started {
+			p.ended()
 		}
-		defer n.close()
-		notified = n.ready
+	}()
+	if s.Ready != nil && s.Ready.Notify {
+		if p.notify, err = sv.openNotify(s.User); err != nil {
+			return nil, 126, fmt.Errorf("notify socket: %w", err)
+		}
 		env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "NOTIFY_SOCKET=") })
-		env = append(env, "NOTIFY_SOCKET="+n.path)
+		env = append(env, "NOTIFY_SOCKET="+p.notify.path)
 	}
 
 	stdin := sv.devnull
@@ -587,7 +603,7 @@ func (sv *Supervisor) exec(s *svc) (int, error) {
 	}
 	out, release, err := sv.childOutput(s.Name, wrap)
 	if err != nil {
-		return 126, err
+		return nil, 126, err
 	}
 	attr := &syscall.ProcAttr{
 		Dir:   s.Dir,
@@ -601,53 +617,73 @@ func (sv *Supervisor) exec(s *svc) (int, error) {
 	if s.ctx.Err() != nil {
 		err = errStopping
 	}
-	var pid int
-	var ch chan syscall.WaitStatus
 	if err == nil {
 		attr.Files, err = sv.socketFilesLocked(s, attr.Files)
 	}
 	if err == nil {
-		pid, ch, err = sv.spawnLocked(argv0, argv, attr)
+		p.pid, p.ch, err = sv.spawnLocked(argv0, argv, attr)
 	}
-	if err == nil {
-		s.pid.Store(int64(pid))
+	if err == nil && current {
+		s.pid.Store(int64(p.pid))
 	}
 	sv.mu.Unlock()
 	release(err == nil)
 	if err == errStopping {
-		return 0, err
+		return nil, 0, err
 	}
 	if err != nil {
-		return 126, fmt.Errorf("start: %w", err)
+		return nil, 126, fmt.Errorf("start: %w", err)
 	}
+	started = true
 	s.runs.Add(1)
-	sv.logf("%s: started (pid %d)", s.Name, pid)
+	sv.logf("%s: started (pid %d)", s.Name, p.pid)
+	return p, 0, nil
+}
 
+// exec runs s and blocks until its process exits, returning its exit code.
+func (sv *Supervisor) exec(s *svc) (int, error) {
+	p, code, err := sv.launch(s, true)
+	if err != nil {
+		return code, err
+	}
+	s.startedAt.Store(time.Now().Unix())
 	if s.Type == "longrun" {
 		if s.Ready == nil {
 			s.setReady(true)
 			s.setState("ready")
-			sv.startLive(s, pid)
-			sv.recoverLater(s, pid)
+			sv.startLive(s, p.pid)
+			sv.recoverLater(s, p.pid)
 		} else {
 			s.setState("starting")
-			go sv.probeReady(s, pid, notified)
+			go sv.probeReady(s, p.pid, p.ready())
 		}
 	} else {
 		s.setState("running")
 	}
 
-	ws, timedOut := sv.waitExit(s, pid, ch)
+	var ws syscall.WaitStatus
+	timedOut := false
+	if s.RestartMode == "overlap" {
+		p, ws = sv.waitOverlap(s, p)
+	} else {
+		ws, timedOut = sv.waitExit(s, p.pid, p.ch)
+	}
 	if !s.Main {
 		// Like systemd's control-group kill mode: whatever the service left behind in its
 		// process group (workers, a stuck child holding the port) goes with it.
-		syscall.Kill(-pid, syscall.SIGKILL)
+		syscall.Kill(-p.pid, syscall.SIGKILL)
 	}
 	s.pid.Store(0)
+	p.ended()
+	now := time.Now().Unix()
+	s.finishedAt.Store(now)
 	if timedOut {
 		return 124, nil // like timeout(1), whatever the process made of the signal
 	}
-	return exitCode(ws), nil
+	if code = exitCode(ws); code == 0 {
+		s.succeededAt.Store(now)
+	}
+	return code, nil
 }
 
 // waitExit waits for process pid of s. Past the service's timeout it sends stop_signal and,
@@ -837,6 +873,7 @@ func (sv *Supervisor) live(s *svc, pid int) {
 		sv.errf("%s: liveness check failed (%d/%d)", s.Name, fails, s.Live.Failures)
 		if fails >= s.Live.Failures {
 			sv.errf("%s: not live, restarting", s.Name)
+			s.failures.Add(1)
 			sv.alert(evUnhealthy, s.Name, -1, fmt.Sprintf("%d liveness checks failed, restarting", fails))
 			sv.kill(s, true)
 			return
@@ -905,7 +942,8 @@ func (sv *Supervisor) lookup(name string) (*svc, error) {
 	return nil, fmt.Errorf("unknown service %q", name)
 }
 
-// restart stops a running longrun service; it starts again at once.
+// restart stops a running longrun service, which starts again at once. With restart_mode:
+// overlap it starts the new instance first, and returns once that one is ready or has failed.
 func (sv *Supervisor) restart(name string) error {
 	s, err := sv.lookup(name)
 	if err != nil {
@@ -921,6 +959,9 @@ func (sv *Supervisor) restart(name string) error {
 	}
 	if s.target() == 0 {
 		return fmt.Errorf("%s is not running", name)
+	}
+	if ok, err := sv.restartOverlap(s); ok {
+		return err
 	}
 	sv.kill(s, true)
 	return nil
@@ -991,6 +1032,8 @@ func (sv *Supervisor) signal(name, sig string) error {
 // (pre_stop, then sig, then SIGKILL after stop_timeout).
 func (sv *Supervisor) stopSvc(s *svc, sig syscall.Signal) {
 	s.cancel()
+	sv.mu.Lock()
+	sv.mu.Unlock() //lint:ignore SA2001 a process being started is registered, or never starts
 	sv.preStop(s)
 	if t := s.target(); t != 0 {
 		syscall.Kill(t, sig)

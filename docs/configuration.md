@@ -100,7 +100,8 @@ secrets: [DB_PASSWORD, SESSION_KEY] # secrets: [DB_PASSWORD]
 ```
 
 Here no other service gets either variable, and `worker` does not get `SESSION_KEY`. It works for any variable,
-however it was set. ct refuses to start if a listed one is missing. Variables nobody lists still reach every
+however it was set. ct refuses to start if a listed one is missing, unless it is written with a `?`
+(`secrets: ["API_TOKEN?"]`). Variables nobody lists still reach every
 service, and main (the container `CMD`) and hooks get all of them. Exec probes, `pre_stop`, templates and
 `ct run` see what their service sees; `${VAR}` in the configuration can use any variable.
 
@@ -131,10 +132,37 @@ They run once per container, not on every restart.
 | `restart` | `never` | `never`, `on-failure` or `always`; the wait before a restart starts at `restart_delay`, doubles up to 30 s and resets after 10 s of uptime |
 | `restart_delay` | `1s` | wait before the first restart, e.g. `200ms` for a proxy whose [sockets](#sockets) hold connections meanwhile |
 | `restart_limit` | unlimited | `N/duration`, e.g. `5/1m`: more than N restarts within the window marks the service `failed` |
+| `restart_mode` | `stop` | `overlap`: `ctl restart` and `watch` start the new instance before stopping the old one; see [Overlapping restarts](#overlapping-restarts) |
 | `critical` | `false` | when the service ends for good (exits and is not restarted, or hits `restart_limit`), the container stops with its exit code |
 | `stop_signal` | `SIGTERM` | `SIGTERM`, `SIGINT`, `SIGQUIT`, `SIGHUP`, `SIGUSR1`, `SIGUSR2`, `SIGKILL` or `SIGWINCH` |
 | `stop_timeout` | `shutdown_timeout` | time between `stop_signal` and `SIGKILL` |
 | `pre_stop` | | command run before `stop_signal`, e.g. to drain connections; limited to `stop_timeout`. Like exec probes, it runs with the service's user, environment and hardening |
+
+#### Overlapping restarts
+
+```yaml
+restart_mode: overlap
+sockets: [{name: http, listen: "tcp:[::]:80"}]
+ready: {notify: true}
+```
+
+`ctl restart`, or a change in a `watch`ed file, starts a second instance while the first one keeps serving. When
+the new one reports `READY=1`, the old one gets `stop_signal` and has `stop_timeout` to finish what it is doing.
+If the new one exits, or is not ready within `ready.timeout`, it is stopped and **the old one stays**: a broken
+configuration or build does not take the service down. `ctl restart` then fails with the reason, and ct sends a
+`failed` [event](extending.md#events).
+
+- It needs [`sockets`](#sockets), which both instances share, and `ready: {notify: true}`, because the old instance
+  could answer a probe of the port. It takes no `pre_stop`.
+- For a moment two instances run at once: the service must not need exclusive access to its data or to another
+  port (in Caddy, `admin off`).
+- Other restarts work as always: after a crash or a failed `live` probe there is no good instance to keep, and
+  `ctl reload` stops a changed service before starting it.
+- What the old instance does with its last connections depends on the program. Go's `http.Server`, and so
+  Caddy, may drop connections accepted at the very moment it shuts down: a few per restart in a test with Caddy
+  under full load. In your own Go server, close the listener shortly before calling `Shutdown`.
+- On a `udp` socket the instances take each other's packets while both are running, so some HTTP/3 connections
+  can fail.
 
 ### Hardening
 
@@ -230,7 +258,7 @@ Official Caddy images before 2.11 give the binary the file capability `cap_net_b
 | `on_change` | `restart` | `restart` or a signal name, e.g. `SIGHUP` to make the service reload |
 | `logs` | | globs of log files to follow; their new lines go to stdout as the service's output. Files present at start are followed from their end, new files from their beginning |
 
-`restart`, `restart_delay`, `restart_limit`, `ready`, `live`, `replicas`, `pre_stop` and `watch` are only valid for `longrun` services; `timeout`, for `oneshot` and `cron`.
+`restart`, `restart_delay`, `restart_limit`, `restart_mode`, `ready`, `live`, `replicas`, `pre_stop` and `watch` are only valid for `longrun` services; `timeout`, for `oneshot` and `cron`.
 
 ## Probes
 

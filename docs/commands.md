@@ -27,12 +27,12 @@ ct's own user (root in most containers). Exit code 0 on success, 1 on error.
 | Command | Effect |
 | --- | --- |
 | `status` | one tab-separated line per service: name, state, pid and, if it has [sockets](configuration.md#sockets), `name=listen,…` |
-| `status --json` | `[{"name","type","state","healthy","pid","exit_code","runs","sockets":[{"name","listen","reuseport"}]}]` |
+| `status --json` | `[{"name","type","state","healthy","pid","exit_code","runs","failures","started_at","finished_at","succeeded_at","sockets":[{"name","listen","reuseport"}]}]`. `runs` counts the times it was started and `failures` those that ended badly, not at your request. Times are in Unix seconds, 0 if it has not happened; `succeeded_at` is the last exit with code 0 |
 | `logs <svc> [n]` | last `n` (default 100) lines of a service's output |
 | `logs -f <svc> [n]` | the same, then follow new lines until interrupted |
 | `start <svc>` | start a `down`, `exited` or `failed` service, run a finished oneshot again, or run a cron job now |
 | `stop <svc>` | stop a longrun service until `ctl start`; this is not a failure, even for critical services. Also stops a service caught in a restart loop |
-| `restart <svc>` | restart a running longrun service at once, or cut a restart backoff short |
+| `restart <svc>` | restart a running longrun service at once, or cut a restart backoff short. With [`restart_mode: overlap`](configuration.md#overlapping-restarts) it waits for the new instance, and fails if the old one had to stay |
 | `signal <svc> <SIG>` | send a signal (`HUP`, `SIGUSR1`…) to the service's process group |
 | `reload` | re-read `services.d` and apply the difference (see below) |
 

@@ -103,7 +103,7 @@ func loadService(path string, off, claimed map[string]bool, check bool) (*Servic
 	var secrets []string
 	if err := decodeKey(n, "secrets", &secrets); err == nil {
 		for _, k := range secrets {
-			claimed[k] = true
+			claimed[strings.TrimSuffix(k, "?")] = true
 		}
 	}
 	if off[name] {
@@ -127,6 +127,12 @@ func loadService(path string, off, claimed map[string]bool, check bool) (*Servic
 		}
 	}
 	s.Name = name
+	for i, k := range s.Secrets {
+		if k, ok := strings.CutSuffix(k, "?"); ok {
+			s.Secrets[i] = k
+			s.Optional = append(s.Optional, k)
+		}
+	}
 	var missing *tmpl.MissingError
 	if check && errors.As(err, &missing) {
 		s = &Service{Name: name, Exec: []string{"-"}, Unresolved: err}

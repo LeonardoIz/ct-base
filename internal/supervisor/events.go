@@ -39,13 +39,21 @@ func (sv *Supervisor) alert(name, service string, code int, message string) {
 	if code >= 0 {
 		e.code = strconv.Itoa(code)
 	}
+	if sv.send(e) {
+		sv.alerts[service] = severity[name] // 0 for recovered
+	}
+}
+
+// send queues e whatever was sent before, and reports whether there was room.
+func (sv *Supervisor) send(e event) bool {
 	sv.evPending.Add(1)
 	select {
 	case sv.events <- e:
-		sv.alerts[service] = severity[name] // 0 for recovered
+		return true
 	default:
 		sv.evPending.Add(-1)
-		sv.errf("event %s of %s dropped: too many are waiting", name, service)
+		sv.errf("event %s of %s dropped: too many are waiting", e.name, e.service)
+		return false
 	}
 }
 

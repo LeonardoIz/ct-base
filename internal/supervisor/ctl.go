@@ -67,8 +67,8 @@ func (sv *Supervisor) handle(c net.Conn) {
 	if follow {
 		f = append(f[:1:1], f[2:]...)
 	}
-	if follow || (len(f) == 1 && f[0] == "reload") {
-		c.SetDeadline(time.Time{}) // runs as long as the client listens / services take to stop
+	if follow || (len(f) == 1 && f[0] == "reload") || (len(f) == 2 && f[0] == "restart") {
+		c.SetDeadline(time.Time{}) // as long as the client listens / services take to stop or get ready
 	}
 	reply := func(body string, err error) {
 		if err != nil {
@@ -179,7 +179,8 @@ func (sv *Supervisor) statusJSON() string {
 		b = appendJSONString(b, s.Type)
 		b = append(b, `,"state":`...)
 		b = appendJSONString(b, s.getState())
-		b = fmt.Appendf(b, `,"healthy":%t,"pid":%d,"exit_code":%d,"runs":%d,"sockets":[`, s.healthy(), s.pid.Load(), s.code.Load(), s.runs.Load())
+		b = fmt.Appendf(b, `,"healthy":%t,"pid":%d,"exit_code":%d,"runs":%d,"failures":%d,"started_at":%d,"finished_at":%d,"succeeded_at":%d,"sockets":[`,
+			s.healthy(), s.pid.Load(), s.code.Load(), s.runs.Load(), s.failures.Load(), s.startedAt.Load(), s.finishedAt.Load(), s.succeededAt.Load())
 		for j, k := range s.Sockets {
 			if j > 0 {
 				b = append(b, ',')
@@ -209,7 +210,7 @@ func Ctl(cmd string, w io.Writer) int {
 		return 1
 	}
 	defer c.Close()
-	if !strings.HasPrefix(cmd, "logs -f") && cmd != "reload" { // those run until done
+	if !strings.HasPrefix(cmd, "logs -f") && !strings.HasPrefix(cmd, "restart ") && cmd != "reload" { // those run until done
 		c.SetDeadline(time.Now().Add(30 * time.Second))
 	}
 	if _, err := io.WriteString(c, cmd+"\n"); err != nil {

@@ -57,6 +57,15 @@ ex ct ctl signal sock KILL >/dev/null
 wait "$load" || fail "requests failed while sock was killed: $(cat "$loadlog")"
 p=$(pidof_svc sock); [ "$p" != 0 ] && [ "$p" != "$sockpid" ] || fail "sock was not restarted"
 echo "load during SIGKILL: $(cat "$loadlog")"
+# restart_mode: overlap: ctl restart returns once the new instance has taken over
+retry 50 is_state sock ready || fail "sock not ready after SIGKILL: $(state sock)"
+sockpid=$(pidof_svc sock)
+docker exec "$name" testsvc load http://127.0.0.1:443/health 3s 8 >"$loadlog" 2>&1 & load=$!
+sleep 1
+[ "$(ex ct ctl restart sock)" = ok ] || fail "overlapping restart"
+p=$(pidof_svc sock); [ "$p" != "$sockpid" ] && is_state sock ready || fail "sock was not replaced: $(ex ct ctl status)"
+wait "$load" || fail "requests failed during the overlapping restart: $(cat "$loadlog")"
+echo "load during restart: $(cat "$loadlog")"
 
 # cron
 retry 50 sh -c "[ \$(docker exec $name testsvc cat /tmp/ticks | wc -l) -ge 2 ]" || fail "cron did not tick twice"

@@ -67,7 +67,10 @@ type Service struct {
 	Timeout      time.Duration `yaml:"timeout"`       // oneshot and cron: longest run; 0 = unlimited
 	Secrets      []string      `yaml:"secrets"`       // variables only the services listing them get
 
-	Hidden []string `yaml:"-"` // secrets of other services, removed from this one's environment
+	RestartMode string `yaml:"restart_mode"` // stop | overlap: what ctl restart does first
+
+	Optional []string `yaml:"-"` // secrets listed as NAME?, which may be missing
+	Hidden   []string `yaml:"-"` // secrets of other services, removed from this one's environment
 
 	Cron        *cron.Schedule `yaml:"-"`
 	WaitProbes  []*Probe       `yaml:"-"`
@@ -377,6 +380,22 @@ func (s *Service) validateExtras() error {
 		if !envRe.MatchString(k) {
 			return fmt.Errorf("secrets: %q is not a variable name", k)
 		}
+	}
+	if s.RestartMode == "" {
+		s.RestartMode = "stop"
+	}
+	switch s.RestartMode {
+	case "stop":
+	case "overlap":
+		// Two instances share the port, so a probe of the port could be answered by the old one.
+		if s.Type != "longrun" || len(s.Sockets) == 0 || s.Ready == nil || !s.Ready.Notify {
+			return fmt.Errorf("restart_mode: overlap needs a longrun service with sockets and ready: {notify: true}")
+		}
+		if len(s.PreStop) > 0 {
+			return fmt.Errorf("restart_mode: overlap takes no pre_stop: it could not tell the two instances apart")
+		}
+	default:
+		return fmt.Errorf("restart_mode must be stop or overlap")
 	}
 	if s.RestartDelay < 0 {
 		return fmt.Errorf("restart_delay cannot be negative")

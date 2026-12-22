@@ -60,6 +60,16 @@ func TestSecrets(t *testing.T) {
 	if n, se := f.run(nil, "check"); n != 0 {
 		t.Fatalf("check needs the secrets: %s", se)
 	}
+
+	// NAME? may be missing, and is as reserved as the others when it is set.
+	g := newFixture(t, map[string]string{"a": show("a") + "secrets: [DB, 'KEY?']\n", "b": show("b")})
+	for _, tc := range []struct{ key, a string }{{"", "d--\n"}, {"KEY=k", "d-k-\n"}} {
+		n, se := g.run([]string{"DB=d", tc.key}, "true")
+		expect(t, n, 0, se)
+		if a, b := g.read("a"), g.read("b"); a != tc.a || b != "--\n" {
+			t.Errorf("with %q: a got %q, b got %q", tc.key, a, b)
+		}
+	}
 }
 
 func TestReadyNotify(t *testing.T) {

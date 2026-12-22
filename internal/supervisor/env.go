@@ -189,7 +189,7 @@ func CheckSchemes(cfg *config.Config) error {
 func CheckSecrets(cfg *config.Config) error {
 	for _, s := range cfg.Services {
 		for _, k := range s.Secrets {
-			if _, ok := os.LookupEnv(k); !ok {
+			if _, ok := os.LookupEnv(k); !ok && !slices.Contains(s.Optional, k) {
 				return fmt.Errorf("service %q: secret %s is not set (as %s, %s_FILE=%s… or FILE__%s)", s.Name, k, k, k, secretsDir, k)
 			}
 		}

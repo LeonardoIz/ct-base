@@ -8,7 +8,7 @@
 //	testsvc tz                   print the zone of $TZ (fails without tzdata)
 //	testsvc stat PATH            print "uid:gid:mode" (octal permissions)
 //	testsvc write FILE TEXT      write TEXT and a newline to FILE
-//	testsvc serve-fds STATUS     serve HTTP / UDP echo on the systemd-style inherited sockets
+//	testsvc serve-fds STATUS     serve HTTP / UDP echo on the systemd-style inherited sockets, send READY=1
 //	testsvc load URL DUR N       GET URL from N workers for DUR, new connection each; report failures
 //	testsvc notify FILE          write $KIT_SECRET to FILE, send READY=1 to $NOTIFY_SOCKET, sleep
 //	testsvc udp ADDR MSG         send MSG and print the reply
@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -60,10 +61,7 @@ func main() {
 		load(os.Args[2], dur, n)
 	case "notify":
 		must(os.WriteFile(os.Args[2], []byte("secret="+os.Getenv("KIT_SECRET")+"\n"), 0o644))
-		c, err := net.Dial("unixgram", os.Getenv("NOTIFY_SOCKET"))
-		must(err)
-		_, err = c.Write([]byte("READY=1"))
-		must(err)
+		notifyReady()
 		waitTerm()
 	case "udp":
 		c, err := net.Dial("udp", os.Args[2])
@@ -119,6 +117,8 @@ func serveFds() {
 		fail("LISTEN_FDS=%q LISTEN_FDNAMES=%q", os.Getenv("LISTEN_FDS"), os.Getenv("LISTEN_FDNAMES"))
 	}
 	http.HandleFunc("/health", func(http.ResponseWriter, *http.Request) {})
+	var srv http.Server
+	var listeners []net.Listener
 	for i := range n {
 		f := os.NewFile(uintptr(3+i), names[i])
 		if typ, _ := syscall.GetsockoptInt(3+i, syscall.SOL_SOCKET, syscall.SO_TYPE); typ == syscall.SOCK_DGRAM {
@@ -136,11 +136,26 @@ func serveFds() {
 		}
 		l, err := net.FileListener(f)
 		must(err)
-		go func() { fail("%v", http.Serve(l, nil)) }()
+		listeners = append(listeners, l)
+		go srv.Serve(l)
 	}
 	must(os.WriteFile(os.Args[2], status(), 0o644))
 	fmt.Println("serving", os.Getenv("LISTEN_FDNAMES"))
+	notifyReady()
 	waitTerm()
+	// Shutdown drops connections it has just accepted, so stop accepting a little before.
+	for _, l := range listeners {
+		l.Close()
+	}
+	time.Sleep(200 * time.Millisecond)
+	srv.Shutdown(context.Background())
+}
+
+func notifyReady() {
+	c, err := net.Dial("unixgram", os.Getenv("NOTIFY_SOCKET"))
+	must(err)
+	_, err = c.Write([]byte("READY=1"))
+	must(err)
 }
 
 // load sends GETs from n workers for dur, one connection per request, and fails if any

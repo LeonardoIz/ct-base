@@ -24,6 +24,10 @@ import (
 var bin string
 
 func TestMain(m *testing.M) {
+	if os.Getenv("CT_TEST_SERVER") != "" {
+		testServer()
+		return
+	}
 	dir, err := os.MkdirTemp("", "ct-test")
 	if err != nil {
 		panic(err)
@@ -59,7 +63,7 @@ func newFixture(t *testing.T, services map[string]string) *fixture {
 }
 
 func (f *fixture) cmd(env []string, args ...string) (*exec.Cmd, *bytes.Buffer) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	f.t.Cleanup(cancel)
 	c := exec.CommandContext(ctx, bin, args...)
 	c.Env = append(os.Environ(), append([]string{"CT_DIR=" + f.dir, "D=" + f.dir, "CT_SOCKET=" + filepath.Join(f.dir, "ctl.sock")}, env...)...)
@@ -350,7 +354,7 @@ func TestNestedCtInitOnlyExecs(t *testing.T) {
 // waitFor polls cond every 50ms for up to 5s.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	for range 100 {
+	for range 200 {
 		if cond() {
 			return
 		}
@@ -779,6 +783,57 @@ func TestCtlLogsStatusJSON(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(out), &st); n != 0 || err != nil || len(st) != 2 || st[0].Name != "svc" || st[0].Pid == 0 || st[0].Runs != 1 || !st[0].Healthy {
 		t.Fatalf("status --json: %d %q %v", n, out, err)
+	}
+	f.finish(c, se)
+}
+
+// The history in status --json, for monitoring.
+func TestStatusJSONHistory(t *testing.T) {
+	f := newFixture(t, map[string]string{
+		"job":  "type: cron\nschedule: '@every 1h'\nexec: [sh, -c, 'test -f $D/fixed']\n",
+		"loop": "exec: [sh, -c, 'test -f $D/fixed && exec sleep 30; exit 1']\nrestart: always\nrestart_delay: 10ms\n",
+	})
+	type service struct {
+		Name                                  string
+		Runs, Failures                        int
+		Started_at, Finished_at, Succeeded_at int64
+	}
+	get := func(name string) (s service) {
+		t.Helper()
+		var all []service
+		_, out := f.ctl("ctl", "status", "--json")
+		if err := json.Unmarshal([]byte(out), &all); err != nil {
+			t.Fatalf("%v: %q", err, out)
+		}
+		for _, x := range all {
+			if x.Name == name {
+				s = x
+			}
+		}
+		return s
+	}
+	t0 := time.Now().Unix()
+	c, se := f.startMain()
+	waitFor(t, "job scheduled", func() bool { return f.state("job") == "scheduled" })
+	if s := get("job"); s != (service{Name: "job"}) {
+		t.Fatalf("before the first run: %+v", s)
+	}
+	f.ctl("ctl", "start", "job")
+	waitFor(t, "failed run", func() bool { return get("job").Failures == 1 })
+	if s := get("job"); s.Runs != 1 || s.Started_at < t0 || s.Finished_at < s.Started_at || s.Succeeded_at != 0 {
+		t.Fatalf("after a failure: %+v", s)
+	}
+	waitFor(t, "crashes counted", func() bool { return get("loop").Failures >= 2 })
+	f.write("fixed", "")
+	waitFor(t, "loop up", func() bool { return f.state("loop") == "ready" })
+	waitFor(t, "job idle", func() bool { return f.state("job") == "scheduled" })
+	f.ctl("ctl", "start", "job")
+	waitFor(t, "good run", func() bool { return get("job").Succeeded_at >= t0 })
+	before := get("loop")
+	f.ctl("ctl", "restart", "loop") // on request: not a failure
+	waitFor(t, "loop restarted", func() bool { return get("loop").Runs > before.Runs })
+	if s := get("loop"); s.Failures != before.Failures || get("job").Failures != 1 {
+		t.Fatalf("restart counted as a failure: %+v -> %+v", before, s)
 	}
 	f.finish(c, se)
 }

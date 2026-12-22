@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -48,7 +49,13 @@ func (sv *Supervisor) watch(s *svc) {
 		}
 		sv.logf("%s: watched files changed, %s", s.Name, s.OnChange)
 		if s.OnChange == "restart" {
-			sv.kill(s, true)
+			ok, err := sv.restartOverlap(s)
+			for errors.Is(err, errRestarting) { // that instance may have read the old files
+				ok, err = sv.restartOverlap(s)
+			}
+			if !ok { // a failed overlap has been logged, and the current instance goes on
+				sv.kill(s, true)
+			}
 		} else {
 			syscall.Kill(t, config.Signals[s.OnChange])
 		}

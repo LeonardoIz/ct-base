@@ -26,6 +26,7 @@ const (
 // socket is an open listening socket, with the settings last applied to it.
 type socket struct {
 	f         *os.File
+	fd        uintptr // of f, see socketFilesLocked
 	reusePort bool
 	mode      os.FileMode // unix only, like user
 	user      string
@@ -54,7 +55,7 @@ func (sv *Supervisor) openSockets(services []*config.Service) error {
 			if err != nil {
 				return fail(s, k, err)
 			}
-			sv.socks[k.Listen] = &socket{f, k.ReusePort, k.ModeBits, s.User}
+			sv.socks[k.Listen] = &socket{f, f.Fd(), k.ReusePort, k.ModeBits, s.User}
 			opened = append(opened, k.Listen)
 		}
 	}
@@ -101,7 +102,7 @@ func (o *socket) update(k config.Socket, user string) error {
 	if k.ReusePort {
 		v = 1
 	}
-	if err := syscall.SetsockoptInt(int(o.f.Fd()), syscall.SOL_SOCKET, soReusePort, v); err != nil {
+	if err := syscall.SetsockoptInt(int(o.fd), syscall.SOL_SOCKET, soReusePort, v); err != nil {
 		return os.NewSyscallError("setsockopt", err)
 	}
 	o.reusePort = k.ReusePort
@@ -135,13 +136,17 @@ func (sv *Supervisor) closeSocketLocked(listen string) {
 
 // socketFilesLocked appends s's socket fds to files, in declaration order (fd 3, 4...).
 // Caller holds sv.mu, so a reload cannot close them before the fork.
+//
+// File.Fd is called only once, when the socket opens: it makes the socket blocking, as systemd
+// passes them, and that mode is shared by every process that has it. Doing it again would leave
+// the instances that are running (replicas, an overlapping restart) stuck in accept.
 func (sv *Supervisor) socketFilesLocked(s *svc, files []uintptr) ([]uintptr, error) {
 	for _, k := range s.Sockets {
 		o := sv.socks[k.Listen]
 		if o == nil {
 			return nil, fmt.Errorf("socket %s is not open", k.Name)
 		}
-		files = append(files, o.f.Fd()) // Fd also makes it blocking, as systemd passes them
+		files = append(files, o.fd)
 	}
 	return files, nil
 }
