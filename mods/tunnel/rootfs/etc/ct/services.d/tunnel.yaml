@@ -1,0 +1,14 @@
+# ct-mod-tunnel: cloudflared. Settings: https://github.com/LeonardoIz/ct-base/tree/main/mods/tunnel
+# Change anything else from services.d/tunnel.d/*.yaml.
+exec: [cloudflared, tunnel, --no-autoupdate, --metrics, "127.0.0.1:${TUNNEL_METRICS_PORT:-20241}", run]
+enabled: "${TUNNEL_ENABLED:-true}"
+user: "65534:65534" # nobody
+caps: []
+no_new_privs: true
+secrets: [TUNNEL_TOKEN]
+env: {HOME: /tmp}
+# No ready probe on purpose: the app must start even if Cloudflare cannot be reached.
+# /ready answers 200 while there is at least one connection to Cloudflare.
+live: {http: "http://127.0.0.1:${TUNNEL_METRICS_PORT:-20241}/ready", interval: 30s, failures: 4}
+restart: always
+stop_timeout: "${TUNNEL_STOP_TIMEOUT:-10s}"

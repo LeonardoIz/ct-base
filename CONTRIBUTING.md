@@ -13,6 +13,7 @@
 | `modules/https` | optional module adding `https://` probes |
 | `images/rootfs` | files shared by the scratch and distroless images |
 | `test/e2e` | image tests: `testsvc` (a tiny workload, no shell needed) and `run.sh` |
+| `mods` | published mods, each with its own image, version and tests (see [mods/README.md](mods/README.md)) |
 | `examples` | example configurations, a mod and compiled modules |
 | `docs` | user documentation |
 

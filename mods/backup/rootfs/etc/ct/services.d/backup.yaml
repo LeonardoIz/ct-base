@@ -1,0 +1,14 @@
+# ct-mod-backup: restic on a schedule. Settings: https://github.com/LeonardoIz/ct-base/tree/main/mods/backup
+# Change anything else from services.d/backup.d/*.yaml.
+type: cron
+schedule: "${BACKUP_SCHEDULE:-30 3 * * *}"
+exec: [ct-backup, run]
+enabled: "${BACKUP_ENABLED:-true}"
+timeout: "${BACKUP_TIMEOUT:-6h}"
+stop_timeout: 30s # restic removes its lock
+no_new_privs: true
+secrets: [RESTIC_PASSWORD]
+env:
+  RESTIC_REPOSITORY: "${RESTIC_REPOSITORY:?set it to the restic repository, e.g. s3:https://host/bucket}"
+  BACKUP_NAME: "${BACKUP_NAME:?set it to a name for this container, unique within the repository}"
+  RESTIC_CACHE_DIR: "${RESTIC_CACHE_DIR:-/var/cache/restic}"
