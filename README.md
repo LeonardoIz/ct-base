@@ -4,6 +4,8 @@ Container base images built around **ct**, a small init system and service super
 One static binary (~3.5 MB, no libc, no shell) that runs as PID 1, supervises one or many services and
 ships the utilities containers usually need. Images for `amd64` and `arm64`.
 
+Read [why I built it and how it works](https://me.l7i3.dev/posts/ct-base/).
+
 > **Status:** pre-1.0 ([latest release](https://github.com/LeonardoIz/ct-base/releases/latest)). The configuration format may still change before 1.0; breaking changes are listed in the [changelog](CHANGELOG.md).
 
 ## Why
